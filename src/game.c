@@ -6,6 +6,7 @@
 #include "level.h"
 #include "player.h"
 #include "profiler.h"
+#include "hud.h"
 
 #define SIMULATION_RATE_HZ 60u
 #define MAX_SIMULATION_STEPS_PER_FRAME 4u
@@ -85,16 +86,7 @@ void game_loop(void)
     jo_profile_begin(JO_PROFILE_USER(1));
     level_draw(&g_game.level);
     player_draw(&g_game.player);
-    jo_printf(0, 0, "LEVEL - %-12s",
-              player_get_character_name(&g_game.player));
-    jo_printf(0, 1, "C:jump B:atk X:char Y:prof START:reset");
-    jo_printf(0, 2, "MAX SPD:%-2d SPRITE VRAM:%d%%",
-              player_get_max_speed(&g_game.player),
-              jo_sprite_usage_percent());
-    jo_printf(0, 3, "PAD:%-3s UP:%-8s RAW:%04X",
-              jo_is_pad1_available() ? "yes" : "no",
-              jo_is_pad1_key_pressed(JO_KEY_UP) ? "PRESSED" : "RELEASED",
-              jo_get_raw_input_key_pressed(JO_INPUT_PORT1_FIRST_DEVICE));
+    hud_draw(&g_game);
     jo_profile_end(JO_PROFILE_USER(1));
 
     profiler_draw();
