@@ -19,6 +19,8 @@
 #define PLAYER_RAM_FRAME_CAPACITY   (60)
 #define PLAYER_ANIMATION_FRAME_SIZE (GAME_PLAYER_WIDTH * GAME_PLAYER_WIDTH)
 #define PLAYER_DRAW_DEPTH           (250)
+#define PLAYER_MAX_Y                (150)
+#define PLAYER_MIN_Y                (50)
 
 typedef struct
 {
@@ -490,15 +492,15 @@ void player_update(game_state *game)
             player->wall_collision = true;
     }
 
-    if (player->y > 100)
+    if (player->y > PLAYER_MAX_Y)
     {
-        game->level.map_y += player->y - 100;
-        player->y = 100;
+        game->level.map_y += player->y - PLAYER_MAX_Y;
+        player->y = PLAYER_MAX_Y;
     }
-    else if (player->y < 50)
+    else if (player->y < PLAYER_MIN_Y)
     {
-        game->level.map_y -= 50 - player->y;
-        player->y = 50;
+        game->level.map_y -= PLAYER_MIN_Y - player->y;
+        player->y = PLAYER_MIN_Y;
     }
 }
 

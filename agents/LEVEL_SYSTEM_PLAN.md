@@ -443,12 +443,12 @@ No collectible tests are needed in this implementation phase.
 
 ## Implementation sequence
 
-1. Introduce level IDs and the level descriptor table.
-2. Change level loading to take a level ID.
+1. ~~Introduce level IDs and the level descriptor table.~~ [Completed]
+2. ~~Change level loading to take a level ID.~~ [Completed]
 3. Add the OBJ exporter and `.OBJMAP` format.
 4. Parse OBJ data in `level.c`.
 5. Move player start position to the parsed Start object.
-6. Add temporary controller-driven level switching.
+6. ~~Add temporary controller-driven level switching.~~ [Completed]
 7. Split/rename Z1A1's Tiled object layers.
 8. Update the asset-build tooling and source PNG staging.
 9. Add exporter tests.

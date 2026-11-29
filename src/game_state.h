@@ -7,10 +7,25 @@
 #define GAME_COLLISION_MAP_ID   (1)
 #define GAME_PLAYER_WIDTH       (48)
 
+typedef enum
+{
+    LEVEL_TEST,
+    LEVEL_Z1A1,
+    LEVEL_Z1A2,
+    LEVEL_Z2A1,
+    LEVEL_Z2A2,
+    LEVEL_Z3A1,
+    LEVEL_Z3A2,
+    LEVEL_Z4A1,
+    LEVEL_Z4A2,
+    LEVEL_FINAL
+} level_id;
+
 typedef struct
 {
     int map_x;
     int map_y;
+    level_id id;
 } level_state;
 
 typedef struct

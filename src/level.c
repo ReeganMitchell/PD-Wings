@@ -9,6 +9,23 @@
 #define LEVEL_MODEL_VIEW_DEPTH (301)
 #define LEVEL_MODEL_SCALE (3)
 
+#define LEVEL_LEVEL_COUNT (LEVEL_FINAL + 1)
+#define LEVEL_ZONE_DIR_LENGTH (16)
+#define LEVEL_FILENAME_LENGTH (16)
+
+typedef struct
+{
+    level_id id;
+    char zone_dir[LEVEL_ZONE_DIR_LENGTH];
+    char prefix[LEVEL_FILENAME_LENGTH];
+    char graphics_tex[LEVEL_FILENAME_LENGTH];
+    char graphics_map[LEVEL_FILENAME_LENGTH];
+    char collision_tex[LEVEL_FILENAME_LENGTH];
+    char collision_map[LEVEL_FILENAME_LENGTH];
+    char modmap[LEVEL_FILENAME_LENGTH];
+    char objmap[LEVEL_FILENAME_LENGTH];
+} level_descriptor;
+
 typedef struct
 {
     jo_3d_model *model;
@@ -16,11 +33,114 @@ typedef struct
     int y;
 } level_model;
 
-static jo_camera g_level_camera;
+static const level_descriptor g_level_descriptors[LEVEL_LEVEL_COUNT] = {
+    {
+        LEVEL_TEST,
+        "TEST",
+        "TEST",
+        "TEST.TEX",
+        "TESTG.MAP",
+        "TESTC.TEX",
+        "TESTC.MAP",
+        "TEST.MODMAP",
+        "TEST.OBJMAP",
+    },
+    {
+        LEVEL_Z1A1,
+        "ZONE1",
+        "Z1A1",
+        "Z1A1.TEX",
+        "Z1A1G.MAP",
+        "Z1C.TEX",
+        "Z1A1C.MAP",
+        "Z1A1.MODMAP",
+        "Z1A1.OBJMAP",
+    },
+    {
+        LEVEL_Z1A2,
+        "ZONE1",
+        "Z1A2",
+        "Z1A2.TEX",
+        "Z1A2G.MAP",
+        "Z1C.TEX",
+        "Z1A2C.MAP",
+        "Z1A2.MODMAP",
+        "Z1A2.OBJMAP",
+    },
+    {
+        LEVEL_Z2A1,
+        "ZONE2",
+        "Z2A1",
+        "Z2A1.TEX",
+        "Z2A1G.MAP",
+        "Z2C.TEX",
+        "Z2A1C.MAP",
+        "Z2A1.MODMAP",
+        "Z2A1.OBJMAP",
+    },
+    {
+        LEVEL_Z2A2,
+        "ZONE2",
+        "Z2A2",
+        "Z2A2.TEX",
+        "Z2A2G.MAP",
+        "Z2C.TEX",
+        "Z2A2C.MAP",
+        "Z2A2.MODMAP",
+        "Z2A2.OBJMAP",
+    },
+    {
+        LEVEL_FINAL,
+        "FINAL",
+        "FIN",
+        "FIN.TEX",
+        "FIN.G.MAP",
+        "FCC.TEX",
+        "FIN.C.MAP",
+        "FIN.MODMAP",
+        "FIN.OBJMAP",
+    },
+};
+
+static const level_descriptor *level_get_descriptor(level_id id)
+{
+    if ((int)id < 0 || (int)id >= LEVEL_LEVEL_COUNT)
+        return JO_NULL;
+    return &g_level_descriptors[(int)id];
+}
+
+const char *level_get_prefix(level_id id)
+{
+    const level_descriptor *descriptor = level_get_descriptor(id);
+
+    return descriptor == JO_NULL ? "UNKNOWN" : descriptor->prefix;
+}
+
 static level_model g_level_models[LEVEL_MAX_MODELS];
 static int g_level_model_count;
+static jo_camera g_level_camera;
 
-static bool level_load_models(void)
+static void level_clear_models(void)
+{
+    int i;
+
+    for (i = 0; i < g_level_model_count; ++i)
+    {
+        jo_3d_free_model(g_level_models[i].model);
+        g_level_models[i].model = JO_NULL;
+        g_level_models[i].x = 0;
+        g_level_models[i].y = 0;
+    }
+    g_level_model_count = 0;
+}
+
+static void level_clear_maps(void)
+{
+    jo_map_free(GAME_GRAPHICS_MAP_ID);
+    jo_map_free(GAME_COLLISION_MAP_ID);
+}
+
+static bool level_load_models(const level_descriptor *descriptor)
 {
     char *data;
     char *line;
@@ -30,14 +150,14 @@ static bool level_load_models(void)
     g_level_model_count = 0;
     if (!jo_fs_cd("MOD"))
     {
-        jo_core_error("Failed to enter Z1A1 MOD directory: %s",
-                      jo_get_last_error());
+        jo_core_error("Failed to enter %s MOD directory: %s",
+                      descriptor->zone_dir, jo_get_last_error());
         return false;
     }
-    data = jo_fs_read_file("Z1A1.MODMAP", &length);
+    data = jo_fs_read_file(descriptor->modmap, &length);
     if (data == JO_NULL)
     {
-        jo_core_error("Failed to load Z1A1.MODMAP: %s",
+        jo_core_error("Failed to load %s: %s", descriptor->modmap,
                       jo_get_last_error());
         jo_fs_cd(JO_PARENT_DIR);
         return false;
@@ -104,6 +224,7 @@ static bool level_load_models(void)
                 {
                     jo_core_error("Failed to load 3D model %s: %s",
                                   filename, jo_get_last_error());
+                    jo_free(data);
                     jo_fs_cd(JO_PARENT_DIR);
                     return false;
                 }
@@ -121,65 +242,94 @@ static bool level_load_models(void)
         line = newline + 1;
     }
 
+    jo_free(data);
     if (!jo_fs_cd(JO_PARENT_DIR))
     {
-        jo_core_error("Failed to return from Z1A1 MOD directory: %s",
-                      jo_get_last_error());
+        jo_core_error("Failed to return from %s MOD directory: %s",
+                      descriptor->zone_dir, jo_get_last_error());
         return false;
     }
     return true;
 }
 
-bool level_load_assets(void)
+bool level_load_assets(level_id id)
 {
+    const level_descriptor *descriptor = level_get_descriptor(id);
+
+    if (descriptor == JO_NULL)
+    {
+        jo_core_error("Invalid level id %d", (int)id);
+        return false;
+    }
+    level_clear_maps();
+    level_clear_models();
     jo_set_default_background_color(LEVEL_SKY_COLOR);
     jo_3d_camera_init(&g_level_camera);
     jo_3d_camera_set_viewpoint(&g_level_camera, 0, 0, -150);
     jo_3d_camera_set_target(&g_level_camera, 0, 0, 0);
     if (!jo_fs_cd("LVL"))
     {
-        jo_core_error("Failed to enter LVL directory: %s", jo_get_last_error());
-        return false;
-    }
-    if (!jo_fs_cd("ZONE1"))
-    {
-        jo_core_error("Failed to enter ZONE1 directory: %s",
+        jo_core_error("Failed to enter LVL directory: %s",
                       jo_get_last_error());
         return false;
     }
-    if (jo_sprite_add_image_pack("TEX", "Z1A1.TEX", JO_COLOR_Green) < 0)
+    if (!jo_fs_cd(descriptor->zone_dir))
     {
-        jo_core_error("Failed to load Z1A1 texture pack: %s",
-                      jo_get_last_error());
+        jo_core_error("Failed to enter %s directory: %s",
+                      descriptor->zone_dir, jo_get_last_error());
+        return false;
+    }
+    if (jo_sprite_add_image_pack("TEX", descriptor->graphics_tex,
+                                JO_COLOR_Green) < 0)
+    {
+        jo_core_error("Failed to load %s texture pack: %s",
+                      descriptor->graphics_tex, jo_get_last_error());
         return false;
     }
     if (!jo_map_load_from_file(
-            GAME_GRAPHICS_MAP_ID, LEVEL_MAP_DEPTH, "MAP", "Z1A1G.MAP"))
+            GAME_GRAPHICS_MAP_ID, LEVEL_MAP_DEPTH, "MAP",
+            descriptor->graphics_map))
     {
-        jo_core_error("Failed to load Z1A1 graphics map: %s", jo_get_last_error());
+        jo_core_error("Failed to load %s graphics map: %s",
+                      descriptor->graphics_map, jo_get_last_error());
         return false;
     }
-    if (jo_sprite_add_image_pack("TEX", "Z1C.TEX", JO_COLOR_Green) < 0)
+    if (jo_sprite_add_image_pack("TEX", descriptor->collision_tex,
+                                JO_COLOR_Green) < 0)
     {
-        jo_core_error("Failed to load Z1A1 collision texture pack: %s",
-                      jo_get_last_error());
+        jo_core_error("Failed to load %s collision texture pack: %s",
+                      descriptor->collision_tex, jo_get_last_error());
         return false;
     }
     if (!jo_map_load_from_file(
-            GAME_COLLISION_MAP_ID, 0, "MAP", "Z1A1C.MAP"))
+            GAME_COLLISION_MAP_ID, 0, "MAP", descriptor->collision_map))
     {
-        jo_core_error("Failed to load Z1A1 collision map: %s", jo_get_last_error());
+        jo_core_error("Failed to load %s collision map: %s",
+                      descriptor->collision_map, jo_get_last_error());
         return false;
     }
-    if (!level_load_models())
+    if (!level_load_models(descriptor))
         return false;
     if (!jo_fs_cd(JO_PARENT_DIR) ||
         !jo_fs_cd(JO_PARENT_DIR))
     {
-        jo_core_error("Failed to return to CD root: %s", jo_get_last_error());
+        jo_core_error("Failed to return to CD root: %s",
+                      jo_get_last_error());
         return false;
     }
     return true;
+}
+
+bool level_switch(level_id id)
+{
+    if (level_get_descriptor(id) == JO_NULL)
+    {
+        jo_core_error("Invalid level id %d", (int)id);
+        return false;
+    }
+    level_clear_maps();
+    level_clear_models();
+    return level_load_assets(id);
 }
 
 void level_reset(level_state *level)
