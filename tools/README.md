@@ -55,6 +55,15 @@ filename. Each line is:
 HOUSE.JOM	97	415
 ```
 
+Gameplay object placements from an ObjectLayer named `OBJ` are exported to a
+separate `.OBJMAP` file (or `--obj-output-dir`). The filename is
+`<prefix>.OBJMAP`, such as `Z1A1.OBJMAP`. Supported object names are
+`Start`, `End`, `Checkpoint_N`, and `Enemy1_N`/`Enemy2_N`. Each line is:
+
+```text
+START	100	200
+```
+
 Object coordinates are normalized against the same infinite-map origin used
 for the exported tile MAP files.
 

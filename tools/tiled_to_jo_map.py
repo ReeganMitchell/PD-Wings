@@ -12,6 +12,7 @@ import xml.etree.ElementTree as ET
 import zlib
 from dataclasses import dataclass
 from pathlib import Path
+from typing import NamedTuple
 
 
 GID_MASK = 0x0FFFFFFF
@@ -43,6 +44,13 @@ class TileLayer:
 @dataclass(frozen=True)
 class ModelPlacement:
     filename: str
+    x: int
+    y: int
+
+
+class GameplayObjectPlacement(NamedTuple):
+    """A gameplay object placement from an OBJ layer."""
+    name: str
     x: int
     y: int
 
@@ -457,6 +465,133 @@ def export_map(
     return [layer for layer in result if layer.entries]
 
 
+def export_gameplay_object_placements(
+    map_path: Path,
+    origin_x: int = 0,
+    origin_y: int = 0,
+    tile_width: int = 0,
+    tile_height: int = 0,
+) -> list[GameplayObjectPlacement]:
+    """Export OBJ layer objects as gameplay placements.
+
+    Supported object names:
+        - Start: sets player start position
+        - End: marks level completion target
+        - Checkpoint_N: checkpoint respawn points (N is a positive integer)
+        - Enemy1_N: Enemy Type 1 enemy placements (N is an instance number)
+        - Enemy2_N: Enemy Type 2 enemy placements (N is an instance number)
+
+    Only point objects are supported. Unknown object names are rejected.
+    """
+    try:
+        root = ET.parse(map_path).getroot()
+    except (OSError, ET.ParseError) as exc:
+        raise ExportError(f"cannot read map {map_path}: {exc}") from exc
+    if root.tag != "map":
+        raise ExportError("input file is not a Tiled TMX map")
+
+    if tile_width <= 0:
+        tile_width = int(root.attrib["tilewidth"])
+    if tile_height <= 0:
+        tile_height = int(root.attrib["tileheight"])
+
+    placements: list[GameplayObjectPlacement] = []
+    seen_checkpoints: set[str] = set()
+    seen_enemies: dict[str, str] = {}  # name -> enemy type prefix
+
+    def _parse_object_type(name: str) -> str | None:
+        """Parse and validate an object name against supported patterns."""
+        if name == "Start":
+            return "start"
+        if name == "End":
+            return "end"
+
+        # Checkpoint pattern: Checkpoint_N where N is a positive integer
+        match = re.match(r"^Checkpoint_(\d+)$", name)
+        if match:
+            num = int(match.group(1))
+            if num <= 0:
+                return None
+            return f"checkpoint_{num}"
+
+        # Enemy patterns: Enemy1_N or Enemy2_N where N is an instance number
+        match = re.match(r"^Enemy(\d+)_\d+$", name)
+        if match:
+            type_num = match.group(1)
+            return f"enemy_{type_num}"
+
+        return None
+
+    def visit(parent: ET.Element, parent_pixel_x: float, parent_pixel_y: float) -> None:
+        for child in parent:
+            if child.tag == "objectgroup" and child.attrib.get("name") == "OBJ":
+                pixel_x = parent_pixel_x + float(child.attrib.get("offsetx", "0"))
+                pixel_y = parent_pixel_y + float(child.attrib.get("offsety", "0"))
+                for obj in child.findall("object"):
+                    point = obj.find("point")
+                    if point is None:
+                        continue
+                    try:
+                        raw_x = float(obj.attrib["x"]) + pixel_x
+                        raw_y = float(obj.attrib["y"]) + pixel_y
+                    except (KeyError, ValueError) as exc:
+                        raise ExportError(
+                            f"object {obj.attrib.get('name', 'unnamed')!r} "
+                            "has invalid coordinates"
+                        ) from exc
+                    x = round(raw_x - (origin_x * tile_width))
+                    y = round(raw_y - (origin_y * tile_height))
+                    if not (-32768 <= x <= 32767 and -32768 <= y <= 32767):
+                        raise ExportError(
+                            f"object {obj.attrib.get('name', 'unnamed')!r} "
+                            f"coordinate ({x}, {y}) is out of range"
+                        )
+
+                    obj_name = obj.attrib.get("name", "").strip()
+                    if not obj_name:
+                        continue
+
+                    object_type = _parse_object_type(obj_name)
+                    if object_type is None:
+                        raise ExportError(
+                            f"unknown OBJ object name {obj_name!r}; "
+                            "use Start, End, Checkpoint_N, Enemy1_N, or Enemy2_N"
+                        )
+
+                    placements.append(GameplayObjectPlacement(obj_name, x, y))
+
+                    # Track duplicates and conflicts
+                    if object_type.startswith("checkpoint_"):
+                        checkpoint_id = object_type.split("_")[1]
+                        if checkpoint_id in seen_checkpoints:
+                            raise ExportError(
+                                f"duplicate checkpoint ID {checkpoint_id} at "
+                                f"({x}, {y}); previous at unknown position"
+                            )
+                        seen_checkpoints.add(checkpoint_id)
+
+                    if object_type.startswith("enemy_"):
+                        # Extract enemy type prefix (e.g., "1" from "enemy_1")
+                        enemy_type = object_type[7:]  # removes "enemy_"
+                        enemy_key = object_type
+                        if enemy_key in seen_enemies:
+                            raise ExportError(
+                                f"duplicate enemy {enemy_key} at "
+                                f"({x}, {y}); previous at unknown position"
+                            )
+                        seen_enemies[enemy_key] = enemy_type
+
+            elif child.tag == "group":
+                visit(
+                    child,
+                    parent_pixel_x + float(child.attrib.get("offsetx", "0")),
+                    parent_pixel_y + float(child.attrib.get("offsety", "0")),
+                )
+
+    visit(root, 0.0, 0.0)
+    return placements
+
+
 def _output_prefix(value: str) -> str:
     prefix = re.sub(r"[^A-Za-z0-9_]", "", value).upper()
     if not prefix or len(prefix) > 4:
@@ -518,7 +653,7 @@ def export_model_placements(
 
     def visit(parent: ET.Element, parent_pixel_x: float, parent_pixel_y: float) -> None:
         for child in parent:
-            if child.tag == "objectgroup":
+            if child.tag == "objectgroup" and child.attrib.get("name") == "MOD":
                 pixel_x = parent_pixel_x + float(child.attrib.get("offsetx", "0"))
                 pixel_y = parent_pixel_y + float(child.attrib.get("offsety", "0"))
                 for obj in child.findall("object"):
@@ -600,6 +735,12 @@ def main(argv: list[str] | None = None) -> int:
         default=None,
         help="destination for .MODMAP files (default: sibling MOD directory)",
     )
+    parser.add_argument(
+        "--obj-output-dir",
+        type=Path,
+        default=None,
+        help="destination for .OBJMAP files (default: map directory)",
+    )
     args = parser.parse_args(argv)
 
     extension = args.image_extension.upper()
@@ -671,6 +812,35 @@ def main(argv: list[str] | None = None) -> int:
                 f"{mod_output_path}: "
                 f"{len(placements)} 3D model placement(s)"
             )
+
+        # Export OBJMAP if OBJ layer has placements
+        try:
+            obj_placements = export_gameplay_object_placements(
+                args.map,
+                origin_x,
+                origin_y,
+                tile_width,
+                tile_height,
+            )
+            if obj_placements:
+                obj_output_dir = args.obj_output_dir or output_dir
+                obj_output_dir.mkdir(parents=True, exist_ok=True)
+                obj_output_path = obj_output_dir / f"{prefix}.OBJMAP"
+                obj_output_path.write_text(
+                    "".join(
+                        f"{placement.name}\t{placement.x}\t{placement.y}\n"
+                        for placement in obj_placements
+                    ),
+                    encoding="ascii",
+                    newline="\n",
+                )
+                print(
+                    f"{obj_output_path}: "
+                    f"{len(obj_placements)} gameplay object placement(s)"
+                )
+        except ExportError as exc:
+            print(f"tiled_to_jo_map: OBJMAP error: {exc}", file=sys.stderr)
+
     except (ExportError, OSError, ValueError, KeyError) as exc:
         print(f"tiled_to_jo_map: error: {exc}", file=sys.stderr)
         return 1

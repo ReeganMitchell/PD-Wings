@@ -23,7 +23,8 @@ Use this skill when the user asks to build assets for a zone, convert a zone's P
    - Converts every PNG in `cd/LVL/<ZONE>/TEX/` to keyed TGA files in the same directory.
    - Finds matching TMX maps under `projFiles/maps/`.
    - Exports each map's tile MAP files to `cd/LVL/<ZONE>/MAP/`.
-   - Exports object placements to `cd/LVL/<ZONE>/MOD/<MAP_PREFIX>.MODMAP`.
+   - Exports 3D model placements to `cd/LVL/<ZONE>/MOD/<MAP_PREFIX>.MODMAP`.
+   - Exports gameplay object placements to `cd/LVL/<ZONE>/MOD/<MAP_PREFIX>.OBJMAP`.
    - Uses `tools/<tmx_stem>_image_names.json` when that mapping file exists.
 4. Report each generated texture, MAP, and MODMAP file.
 
