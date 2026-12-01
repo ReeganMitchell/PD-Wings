@@ -40,12 +40,14 @@ Tile custom integer properties named `joengineAttribute` are exported as the
 optional fourth MAP field. Z1A1 uses `1` for flat collision, `2` for a
 right-rising slope, and `3` for a left-rising slope.
 
-Only orthogonal tile layers are exported. Object/image layers are ignored;
-flipped/rotated tiles, fractional offsets, unsupported encodings, and names
-that exceed Jo Engine's filename limits are reported as errors.
+Only orthogonal tile layers are exported to `.MAP` files. Object layers named
+`MOD` and `OBJ` are handled separately below; other object and image layers are
+not exported. Flipped/rotated tiles, fractional tile-layer offsets,
+unsupported encodings, and names that exceed Jo Engine's filename limits are
+reported as errors.
 
-Point objects in Tiled ObjectLayers are exported as a separate `.MODMAP`
-file in the sibling `MOD` directory (or `--mod-output-dir`). The filename is
+Point objects in a Tiled object layer named `MOD` are exported as a separate
+`.MODMAP` file in the sibling `MOD` directory (or `--mod-output-dir`). The filename is
 `<prefix>.MODMAP`, such as `Z1A1.MODMAP`. `House_1` maps to `HOUSE.JOM`;
 instances with a numeric or descriptive suffix use the text before `_`.
 Set a custom `joengineModel` property on an object to override the JOM
@@ -55,17 +57,26 @@ filename. Each line is:
 HOUSE.JOM	97	415
 ```
 
-Gameplay object placements from an ObjectLayer named `OBJ` are exported to a
-separate `.OBJMAP` file (or `--obj-output-dir`). The filename is
-`<prefix>.OBJMAP`, such as `Z1A1.OBJMAP`. Supported object names are
-`Start`, `End`, `Checkpoint_N`, and `Enemy1_N`/`Enemy2_N`. Each line is:
+Gameplay placements from an object layer named `OBJ` are exported to a
+separate `.OBJMAP` beside the `.MODMAP` (or to `--obj-output-dir`). The filename
+is `<prefix>.OBJMAP`, such as `Z1A1.OBJMAP`. Supported names are `Start`,
+`End`, `Checkpoint_N`, and `Enemy1_N`/`Enemy2_N`. The existing test map's
+`Check_N` and `Enemy_N` names are accepted as aliases for `Checkpoint_N` and
+`Enemy1_N`. If an `OBJ` layer exists, it must contain exactly one `Start`;
+`End` is optional and unique. Checkpoint and enemy IDs must be positive and
+unique within their type, and at most 16 of each may be exported. Both object
+layers are optional, but each may appear at most once. Any object in either
+layer must be a named point object of a supported type.
+
+Each `.OBJMAP` line is:
 
 ```text
 START	100	200
 ```
 
 Object coordinates are normalized against the same infinite-map origin used
-for the exported tile MAP files.
+for the exported tile MAP files. Objects without an `OBJ` layer produce no
+`.OBJMAP`; a playable level must provide its own start placement.
 
 Run the exporter tests with:
 
@@ -82,11 +93,12 @@ python3 -m venv .venv
 .venv/bin/python -m pip install Pillow
 ```
 
-Convert every PNG in a directory to a 24-bit TGA with transparent pixels
-replaced by green (`#00FF00`):
+Convert editable PNG sources from `projFiles/cd/LVL/<ZONE>/TEX/` into runtime
+TGAs in `cd/LVL/<ZONE>/TEX/`:
 
 ```sh
-image-tools/bin/python tools/png_to_keyed_tga.py cd/LVL/ZONE1/TEX \
+image-tools/bin/python tools/png_to_keyed_tga.py \
+  projFiles/cd/LVL/ZONE1/TEX \
   --output-dir cd/LVL/ZONE1/TEX
 ```
 

@@ -6,6 +6,8 @@
 #define GAME_GRAPHICS_MAP_ID    (0)
 #define GAME_COLLISION_MAP_ID   (1)
 #define GAME_PLAYER_WIDTH       (48)
+#define LEVEL_MAX_CHECKPOINTS   (16)
+#define LEVEL_MAX_ENEMIES       (16)
 
 typedef enum
 {
@@ -21,11 +23,52 @@ typedef enum
     LEVEL_FINAL
 } level_id;
 
+typedef enum
+{
+    LEVEL_OBJECT_START,
+    LEVEL_OBJECT_END,
+    LEVEL_OBJECT_CHECKPOINT,
+    LEVEL_OBJECT_ENEMY
+} level_object_type;
+
+typedef enum
+{
+    LEVEL_ENEMY_TYPE_1,
+    LEVEL_ENEMY_TYPE_2
+} level_enemy_type;
+
+typedef struct
+{
+    unsigned short id;
+    int x;
+    int y;
+} level_checkpoint;
+
+typedef struct
+{
+    level_enemy_type type;
+    unsigned short id;
+    int x;
+    int y;
+} level_enemy_placement;
+
 typedef struct
 {
     int map_x;
     int map_y;
     level_id id;
+    int start_x;
+    int start_y;
+    int end_x;
+    int end_y;
+    int respawn_x;
+    int respawn_y;
+    unsigned short checkpoint_count;
+    unsigned short enemy_count;
+    unsigned short active_checkpoint;
+    bool has_end;
+    level_checkpoint checkpoints[LEVEL_MAX_CHECKPOINTS];
+    level_enemy_placement enemies[LEVEL_MAX_ENEMIES];
 } level_state;
 
 typedef struct

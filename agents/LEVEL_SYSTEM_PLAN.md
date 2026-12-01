@@ -1,7 +1,7 @@
 # Level System Implementation Plan
 
-This document describes the planned level runtime and Tiled asset-export
-changes. It is a planning reference, not an implementation status report.
+This document describes the level runtime and Tiled asset-export
+implementation. Collectibles remain intentionally deferred.
 
 ## Goals
 
@@ -27,6 +27,10 @@ typedef enum
     LEVEL_Z1A2,
     LEVEL_Z2A1,
     LEVEL_Z2A2,
+    LEVEL_Z3A1,
+    LEVEL_Z3A2,
+    LEVEL_Z4A1,
+    LEVEL_Z4A2,
     LEVEL_FINAL
 } level_id;
 ```
@@ -36,6 +40,10 @@ Additional act or zone levels can be inserted before `LEVEL_FINAL` and added to
 the level descriptor table. The level enum and descriptor table should be kept
 in one level-system source file rather than duplicated in input, game, and
 player code.
+
+The current runtime registers TEST through FINAL. Only TEST and Z1A1 currently
+have complete runtime assets; preflight rejects unavailable later levels
+without clearing the active level.
 
 Each level descriptor should contain:
 
@@ -60,8 +68,8 @@ should resolve through a direct table index.
 Recommended public APIs:
 
 ```c
-bool level_load_assets(level_id id);
-bool level_switch(level_id id);
+bool level_load_assets(level_id id, level_state *level);
+bool level_switch(level_id id, level_state *level);
 void level_reset(level_state *level);
 void level_draw(const level_state *level);
 ```
@@ -69,8 +77,10 @@ void level_draw(const level_state *level);
 The exact API can be reduced after implementation review, but the runtime should
 separate asset switching from ordinary frame/reset behavior:
 
-- `level_load_assets(level_id)` loads the descriptor's assets.
-- `level_switch(level_id)` unloads or clears the active level and loads another.
+- `level_load_assets(level_id, level_state *)` loads the descriptor's assets
+  and parsed placements into the supplied state.
+- `level_switch(level_id, level_state *)` preflights the target assets, then
+  clears and loads the selected level.
 - `level_reset(level_state *)` restores the level's runtime state.
 - `level_draw(const level_state *)` draws the active level.
 
@@ -83,9 +93,10 @@ contain hard-coded zone directories or map filenames.
 A level switch should follow this order:
 
 1. Pause CD audio if it is currently playing.
-2. Exit the active level's CD directory stack back to the CD root.
-3. Clear active models and gameplay object arrays.
-4. Validate that the requested level ID exists.
+2. Validate the requested level ID and preflight its required files while
+   preserving the active level if a target is unavailable.
+3. Exit the CD directory stack to the root.
+4. Clear active models and gameplay object arrays.
 5. Enter `LVL`, then the selected level's zone directory.
 6. Load the graphics texture pack.
 7. Load the graphics map.
@@ -127,21 +138,29 @@ typedef enum
 } level_enemy_type;
 ```
 
-Recommended level state additions:
+The runtime state stores start/end coordinates, respawn coordinates, a
+checkpoint ID, and fixed-size checkpoint and enemy placement arrays. The
+player is positioned at the Tiled start/respawn point while map offsets keep
+the player at the existing screen anchor.
 
 ```c
 typedef struct
 {
     int map_x;
     int map_y;
-    level_id current_level;
+    level_id id;
     int start_x;
     int start_y;
     int end_x;
     int end_y;
     int respawn_x;
     int respawn_y;
-    unsigned char active_checkpoint;
+    unsigned short checkpoint_count;
+    unsigned short enemy_count;
+    unsigned short active_checkpoint;
+    bool has_end;
+    level_checkpoint checkpoints[LEVEL_MAX_CHECKPOINTS];
+    level_enemy_placement enemies[LEVEL_MAX_ENEMIES];
 } level_state;
 ```
 
@@ -155,11 +174,15 @@ No dynamic heap growth should be used for placement parsing. Export validation
 and runtime capacity constants should make out-of-range placement counts an
 explicit error.
 
-Collectibles are not part of this implementation phase.
+Checkpoint activation occurs when the placed point overlaps the player's
+collision bounds. It updates `active_checkpoint` and the respawn coordinates.
+Collectibles remain deferred.
 
 ## Tiled object conventions
 
-The map should contain exactly two gameplay-related object layers:
+Maps may contain at most one object layer named `MOD` and at most one named
+`OBJ`. Each is optional for export; a playable level must provide an `OBJ`
+layer with exactly one `Start`.
 
 ### MOD
 
@@ -187,13 +210,15 @@ HOUSE.JOM	97	415
 
 `OBJ` contains gameplay objects.
 
-Initial supported names:
+Supported names:
 
 - `Start`
 - `End`
 - `Checkpoint_1`, `Checkpoint_2`, and so on.
 - `Enemy1_1`, `Enemy1_2`, and so on.
 - `Enemy2_1`, `Enemy2_2`, and so on.
+- Legacy `Check_N` and `Enemy_N` names are aliases for `Checkpoint_N` and
+  `Enemy1_N`.
 
 Point objects only are accepted. Object coordinates should use the existing
 normalized origin and layer/group offset calculations.
@@ -231,10 +256,10 @@ coordinate range.
 
 ### Checkpoints
 
-- Names use `Check_N`.
+- Names use `Checkpoint_N`; legacy `Check_N` is accepted.
 - `N` must be a positive integer.
 - Duplicate IDs are invalid.
-- Future collision logic will update the player's respawn coordinates.
+- Touching the placed point updates the player's respawn coordinates.
 
 ### Enemy1 and Enemy2
 
@@ -243,6 +268,8 @@ coordinate range.
   `Enemy1` -> `LEVEL_ENEMY_TYPE_1`; `Enemy2` ->
   `LEVEL_ENEMY_TYPE_2`.
 - Instances with the same type and ID are invalid.
+- Legacy `Enemy_N` is stored as type 1 until the Tiled source assigns an
+  explicit enemy type.
 - The runtime stores placements now but does not add AI or rendering behavior
   in this phase.
 - Unknown object categories should fail exporter validation instead of being
@@ -257,6 +284,8 @@ Primary changes belong in
 
 - Select the object layer by exact name `MOD` for model placements.
 - Select the object layer by exact name `OBJ` for gameplay placements.
+- Permit either object layer to be absent; reject multiple layers of the same
+  name. A playable OBJ layer requires exactly one `Start`.
 - Keep tile-layer selection independent from object-layer selection.
 - Preserve existing support for `Graphics` and `Collision`.
 - Export `<prefix>.MODMAP` only when `MOD` has placements.
@@ -265,6 +294,7 @@ Primary changes belong in
 - Preserve group offsets, object offsets, and whole-pixel object positions.
 - Validate 8.3 JOM filenames.
 - Validate positive placement counts and coordinate ranges.
+- Limit MOD placements to 32 and checkpoints/enemies to 16 each.
 - Reject unsupported shapes and unknown OBJ names.
 
 The current name `ObjectLayer` should not be treated as a standard gameplay
@@ -344,9 +374,9 @@ it already accepts separate input and output directories.
 
 ### [src/game_state.h](/home/reegan/Dev/Saturn/joengine-2026.6/Projects/PD_wings/src/game_state.h)
 
-- Add level IDs and object/enemy enums.
-- Extend `level_state` with level identity and gameplay object state.
-- Add fixed-size checkpoint and enemy placement structures.
+- `level_state` contains level identity, parsed start/end, respawn, checkpoint,
+  and enemy placement state.
+- Checkpoint and enemy arrays have fixed capacities.
 
 ### [src/level.h](/home/reegan/Dev/Saturn/joengine-2026.6/Projects/PD_wings/src/level.h)
 
@@ -430,28 +460,34 @@ No collectible tests are needed in this implementation phase.
    - `Z1A1.OBJMAP`
 2. Confirm `cd/LVL/ZONE1/TEX/` contains keyed TGAs and texture packs, not PNGs.
 3. Confirm `projFiles/cd/LVL/ZONE1/TEX/` contains the editable PNG sources.
-4. Load the Test level and switch to Z1A1 and every later registered level.
-5. Verify every level-switch attempt returns to the CD root correctly.
+4. TEST and Z1A1 are built and registered. Later IDs are registered but cannot
+   be loaded until their runtime assets and OBJMAPs exist.
+5. Level-load paths preflight required files and centralize CD-root cleanup;
+   verify CD behavior on hardware/emulator when available.
 6. Verify `Start` sets the player initial position.
 7. Verify `End` coordinates are stored and available to future completion logic.
-8. Verify checkpoints update respawn coordinates.
+8. Checkpoint point overlap updates respawn coordinates; hardware gameplay
+   validation remains outstanding.
 9. Verify `Enemy1` and `Enemy2` placements are parsed and stored.
 10. Verify actual enemy behavior remains deferred and does not crash the level.
 11. Run the complete Python test suite.
-12. Build and test PAL and NTSC configurations.
-13. Test level switching while CD audio is playing and paused.
+12. The unified 240-line build completes successfully; runtime validation at
+    both PAL and NTSC refresh rates remains outstanding.
+13. Level switching with CD audio playing/paused still needs hardware/emulator
+   validation.
 
 ## Implementation sequence
 
 1. ~~Introduce level IDs and the level descriptor table.~~ [Completed]
 2. ~~Change level loading to take a level ID.~~ [Completed]
-3. Add the OBJ exporter and `.OBJMAP` format.
-4. Parse OBJ data in `level.c`.
-5. Move player start position to the parsed Start object.
+3. ~~Add the OBJ exporter and `.OBJMAP` format.~~ [Completed]
+4. ~~Parse OBJ data in `level.c`.~~ [Completed]
+5. ~~Move player start position to the parsed Start object.~~ [Completed]
 6. ~~Add temporary controller-driven level switching.~~ [Completed]
-7. Split/rename Z1A1's Tiled object layers.
-8. Update the asset-build tooling and source PNG staging.
-9. Add exporter tests.
-10. Add checkpoint state and respawn handling.
-11. Store enemy placements without implementing enemy behavior.
+7. ~~Split/rename Z1A1's Tiled object layers.~~ [Completed]
+8. ~~Update the asset-build tooling and source PNG staging.~~ [Completed]
+9. ~~Add exporter tests.~~ [Completed]
+10. ~~Add checkpoint state and respawn handling.~~ [Completed]
+11. ~~Store enemy placements without implementing enemy behavior.~~ [Completed]
 12. Defer collectibles until their behavior and visual assets are defined.
+    [Intentionally deferred]

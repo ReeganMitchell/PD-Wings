@@ -4,7 +4,7 @@
 #include "game_state.h"
 
 bool player_load_assets(player_state *player);
-void player_reset(player_state *player);
+void player_reset(player_state *player, level_state *level);
 bool player_select_next_character(player_state *player);
 void player_set_down_move(player_state *player, bool active);
 void player_start_attack(player_state *player);

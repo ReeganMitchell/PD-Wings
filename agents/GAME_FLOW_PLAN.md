@@ -75,27 +75,26 @@ before relying on frame-timing assumptions.
 
 ## Frame-rate-independent gameplay
 
-PAL and NTSC builds refresh at 50 Hz and 60 Hz respectively. With the current
-`JO_FRAMERATE = 1` setting, the game callback runs once per VBlank, so code
-that advances physics or timers by a fixed amount per callback runs about 20%
-faster in NTSC than PAL. The current prototype's acceleration, gravity,
-horizontal scrolling, and animation cadence are frame-based and therefore do
-not yet have equivalent real-time behavior in both versions.
+PAL and NTSC systems refresh at 50 Hz and 60 Hz respectively. With the current
+`JO_FRAMERATE = 1` setting, the game callback runs once per VBlank. The
+prototype uses a fixed 60 Hz simulation accumulator driven by
+`jo_core_get_refresh_rate()`, so physics and animation steps are not tied to
+the number of rendered frames. Keep new gameplay timers and behavior on that
+simulation step, and validate both refresh rates on the same build.
 
-Before expanding gameplay, make simulation and timed behavior independent of
-the video standard. Choose and document one timing approach—elapsed-time
-scaled updates or a fixed simulation step with an accumulator—and apply it
-consistently to movement, acceleration, gravity, jump behavior, animations,
-power-up duration/meter gain, invulnerability/cooldowns, cutscene timing, and
-other gameplay timers. Input should be sampled in a way that remains
-responsive if a video frame runs zero or multiple simulation steps. Avoid
-fixing this with unrelated PAL-specific constants scattered through gameplay.
+Keep simulation and timed behavior independent of the video standard. Apply
+the fixed simulation step consistently to movement, acceleration, gravity,
+jump behavior, animations, power-up duration/meter gain,
+invulnerability/cooldowns, cutscene timing, and other gameplay timers. Input
+should be sampled in a way that remains responsive if a video frame runs zero
+or multiple simulation steps. Avoid fixing this with unrelated PAL-specific
+constants scattered through gameplay.
 
-Validate both builds using real elapsed time, not just frame counts. Compare
-time to reach top speed, jump airtime and height, distance traveled, animation
-duration, and timed gameplay events between PAL and NTSC. Differences should
-stay within an explicitly chosen tolerance while each version renders at its
-own regional refresh rate.
+Validate behavior at both refresh rates using real elapsed time, not just frame
+counts. Compare time to reach top speed, jump airtime and height, distance
+traveled, animation duration, and timed gameplay events between PAL and NTSC.
+Differences should stay within an explicitly chosen tolerance while each
+system renders at its regional refresh rate.
 
 ## Responsibilities and likely source layout
 
@@ -390,24 +389,18 @@ filesystem, and 3D modules. The project makefile remains the build entry point.
 
 ## PAL and NTSC support
 
-The game should run as separate PAL or NTSC builds, selected at compile time.
-The project makefile defaults to PAL and accepts `JO_NTSC=1` for NTSC; use
-`make JO_NTSC=0 all` for PAL and `make JO_NTSC=1 all` for NTSC. Building the
-other version rebuilds Jo Engine objects with the matching regional timing and
-screen definitions. A single binary does not switch television standards at
-runtime.
+The project builds one image for all supported boot areas; PAL/NTSC refresh
+rate is detected at runtime by `jo_core_get_refresh_rate()`, which reads the
+console's TV status. The `JO_NTSC_VERSION` compile definition does not select
+the console refresh rate; it only supplies Jo Engine's default screen height
+when `JO_SCREEN_HEIGHT` is not set. This project explicitly uses a 240-line
+screen, supported on both standards, so no separate PAL/NTSC build or
+IntelliSense profile is needed. The boot area code (`JTUE`) is a separate
+setting from the television standard.
 
-Jo Engine's default resolution is 320 x 256 in PAL and 320 x 240 in NTSC.
-Gameplay layout, camera limits, HUD placement, and cutscene/UI safe areas must
-be checked in both builds so the extra PAL height does not become a dependency.
-VS Code provides matching PAL and NTSC IntelliSense configurations; select the
-same configuration as the build being worked on.
-
-The regional refresh rates also differ: PAL is 50 Hz and NTSC is 60 Hz.
-Regional builds must preserve gameplay speed and timed behavior in real time;
-see [Frame-rate-independent gameplay](#frame-rate-independent-gameplay). The
-current prototype still uses frame-based Jo Engine physics and requires this
-follow-up before its timing can be considered equivalent across regions.
+Validate the same binary at both 50 Hz and 60 Hz, especially gameplay timing
+and UI/safe-area layout. The extra PAL screen height is intentionally not
+required.
 
 See [JOENGINE_REFERENCE.md](./JOENGINE_REFERENCE.md) for verified engine and
 project facts that inform this plan.

@@ -4,6 +4,7 @@
 #include "game_state.h"
 #include "input.h"
 #include "level.h"
+#include "utils.h"
 #include "player.h"
 #include "profiler.h"
 #include "hud.h"
@@ -22,10 +23,9 @@ static void game_switch_level(level_id id)
 
     if (resume_cd)
         jo_audio_pause_cd();
-    if (level_switch(id))
+    if (level_switch(id, &g_game.level))
     {
-        g_game.level.id = id;
-        game_reset();
+        player_reset(&g_game.player, &g_game.level);
     }
     if (resume_cd)
         jo_audio_resume_cd();
@@ -93,7 +93,8 @@ static void game_update_simulation(void)
 bool game_init(void)
 {
     g_game.level.id = LEVEL_TEST;
-    if (!level_load_assets(LEVEL_TEST) || !player_load_assets(&g_game.player))
+    if (!level_load_assets(LEVEL_TEST, &g_game.level) ||
+        !player_load_assets(&g_game.player))
         return false;
     game_reset();
     profiler_init();
@@ -106,7 +107,7 @@ bool game_init(void)
 void game_reset(void)
 {
     level_reset(&g_game.level);
-    player_reset(&g_game.player);
+    player_reset(&g_game.player, &g_game.level);
 }
 
 void game_loop(void)

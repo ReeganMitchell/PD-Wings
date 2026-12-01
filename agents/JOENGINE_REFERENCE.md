@@ -23,9 +23,10 @@ version is identical.
   timings plus FPS, late frames, dynamic memory usage, and fragmentation.
   `src/profiler.c` owns the overlay, and `game.c` times the game update and
   draw phases with user profiler slots.
-- The project defaults to PAL (`JO_NTSC = 0`); build NTSC with
-  `make JO_NTSC=1 all`. Jo Engine defaults to 320 x 256 in PAL and
-  320 x 240 in NTSC when screen dimensions are not explicitly set.
+- The project uses one build configuration and explicitly sets
+  `JO_SCREEN_HEIGHT = 240`, a supported height on both PAL and NTSC systems.
+  Jo Engine's `jo_core_get_refresh_rate()` detects the console's refresh rate
+  at runtime (50 Hz PAL or 60 Hz NTSC), independently of the boot area code.
 - The project boot header retains the engine default area code `JTUE`, which
   supports Europe as well as Japan, Taiwan, and the USA. The shared build
   supports overriding this with `JO_GAME_AREA_CODE`.
@@ -36,9 +37,8 @@ version is identical.
   simulation rather than the render callback. To bound catch-up after a stall,
   at most four simulation updates run per rendered frame; additional backlog is
   discarded.
-- `.vscode/c_cpp_properties.json` has separate PAL and NTSC configurations;
-  select the configuration matching the active build to keep platform macros
-  accurate in IntelliSense.
+- `.vscode/c_cpp_properties.json` has one IntelliSense configuration matching
+  the shared 240-line build profile.
 - CD audio files are read from `audio/`; the current `track1.wav` is CD audio
   track 2 because track 1 contains game data.
 - `JO_CD_SECTOR_SIZE = 2352` builds a combined `game.bin` disc image so the cue
@@ -52,19 +52,19 @@ version is identical.
 
 ## Current level assets and controls
 
-- The active graphics map is `cd/LVL/ZONE1/MAP/Z1A1G.MAP`; its sprites are listed
-  in `cd/LVL/ZONE1/TEX/Z1A1.TEX` and loaded from `cd/LVL/ZONE1/TEX/`. The
-  separate collision map is `cd/LVL/ZONE1/MAP/Z1A1C.MAP`; its mask sprites are
-  listed in `cd/LVL/ZONE1/TEX/Z1C.TEX`. The graphics map is drawn, while the
-  collision map is only queried. The player
-  starts near map coordinates (100, 250); the map offsets start at (0, 0).
+- The game defaults to `LEVEL_TEST`, loading `TESTG.MAP` and `TESTC.MAP` from
+  `cd/LVL/TEST/`; Z1A1 assets are under `cd/LVL/ZONE1/`. Each playable level
+  reads its start and checkpoint placements from its `.OBJMAP`. The player
+  remains anchored near screen coordinates (100, 250), and map offsets are
+  initialized from the selected level's world-space start point. The graphics
+  map is drawn, while the collision map is only queried.
   The sky uses the VDP2 back-screen color. Map tiles draw at depth 300 and the
   player at depth 250; 3D scenery should use a depth greater than 300 to stay
   behind the map.
 - `jo_fs_cd()` and the file-loading `sub_dir` arguments accept one directory
   component, not a slash-separated path. Navigate one directory at a time
-  (`LVL`, then `ZONE1`), pass the leaf directory (`TEX` or `MAP`) to the
-  loader, then return with `JO_PARENT_DIR`. Character sheets are loaded by
+  (`LVL`, then the selected zone), pass the leaf directory (`TEX` or `MAP`) to
+  the loader, then return with `JO_PARENT_DIR`. Character sheets are loaded by
   navigating into each directory under `CHAR` and passing `JO_CURRENT_DIR`.
 - REI is the first playable character and SAM is the second. Shared movement
   and animation orchestration are in `src/player.c`; their character and
@@ -100,10 +100,10 @@ version is identical.
   applies whole-pixel scroll steps, avoiding forced one-pixel movement at
   subpixel speeds.
 - D-pad moves, C jumps, B starts the character's attack animation, X switches
-  between REI and SAM, Y toggles performance diagnostics, and START resets the
-  level. The HUD reports whether the first
-  pad is available, whether Up is pressed, and the raw active-low button mask
-  Jo Engine currently reads.
+  between REI and SAM, and Y toggles performance diagnostics. START alone
+  resets the level; START+L and START+R request the previous and next registered
+  levels. The HUD reports whether the first pad is available, whether Up is
+  pressed, and the raw active-low button mask Jo Engine currently reads.
 - The game starts CD track 2 on repeat after loading CD files, avoiding
   loading assets from the drive while music is already playing.
 

@@ -1,2 +1,4 @@
 /projFiles/
 /image-tools/
+__pycache__/
+*.py[cod]

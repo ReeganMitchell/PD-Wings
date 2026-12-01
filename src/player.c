@@ -5,8 +5,8 @@
 #include "player.h"
 #include "player_character.h"
 
-#define PLAYER_START_X              (100)
-#define PLAYER_START_Y              (250)
+#define PLAYER_SCREEN_START_X       (100)
+#define PLAYER_SCREEN_START_Y       (250)
 #define PLAYER_WIDTH_2              (GAME_PLAYER_WIDTH / 2)
 #define PLAYER_COLLISION_LEFT       (14)
 #define PLAYER_COLLISION_RIGHT      (35)
@@ -358,10 +358,12 @@ bool player_load_assets(player_state *player)
     return true;
 }
 
-void player_reset(player_state *player)
+void player_reset(player_state *player, level_state *level)
 {
-    player->x = PLAYER_START_X;
-    player->y = PLAYER_START_Y;
+    player->x = PLAYER_SCREEN_START_X;
+    player->y = PLAYER_SCREEN_START_Y;
+    level->map_x = level->respawn_x - player->x;
+    level->map_y = level->respawn_y - player->y;
     player->facing_left = false;
     player->can_jump = true;
     player->wall_collision = false;
@@ -502,6 +504,12 @@ void player_update(game_state *game)
         game->level.map_y -= PLAYER_MIN_Y - player->y;
         player->y = PLAYER_MIN_Y;
     }
+    level_update_checkpoint(
+        &game->level,
+        game->level.map_x + player->x + PLAYER_COLLISION_LEFT,
+        game->level.map_y + player->y + PLAYER_COLLISION_TOP,
+        game->level.map_x + player->x + PLAYER_COLLISION_RIGHT,
+        game->level.map_y + player->y + PLAYER_COLLISION_BOTTOM);
 }
 
 void player_update_animation(player_state *player)

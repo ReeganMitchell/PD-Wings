@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build PNG, MAP, and MODMAP assets for a PD-Wings zone."""
+"""Build PNG, MAP, MODMAP, and OBJMAP assets for a PD-Wings zone."""
 
 from __future__ import annotations
 
@@ -51,12 +51,15 @@ def main(argv: list[str] | None = None) -> int:
 
     zone = args.zone.strip().upper()
     zone_dir = root / "cd" / "LVL" / zone
+    source_tex_dir = root / "projFiles" / "cd" / "LVL" / zone / "TEX"
     tex_dir = zone_dir / "TEX"
     map_dir = zone_dir / "MAP"
     mod_dir = zone_dir / "MOD"
 
-    if not tex_dir.is_dir():
-        print(f"build-zone-assets: error: texture directory not found: {tex_dir}",
+    if not source_tex_dir.is_dir():
+        print(
+            "build-zone-assets: error: source texture directory not found: "
+            f"{source_tex_dir}",
               file=sys.stderr)
         return 1
 
@@ -72,7 +75,7 @@ def main(argv: list[str] | None = None) -> int:
         [
             python,
             str(png_script),
-            str(tex_dir),
+            str(source_tex_dir),
             "--output-dir",
             str(tex_dir),
             "--overwrite",
@@ -84,9 +87,11 @@ def main(argv: list[str] | None = None) -> int:
     maps_dir = root / "projFiles" / "maps"
     prefix = (args.map_prefix or infer_map_prefix(zone)).lower()
     maps = sorted(
-        path for path in maps_dir.glob("*.tmx")
-        if path.stem.lower().startswith(prefix)
-    )
+        path for path in maps_dir.iterdir()
+        if path.is_file()
+        and path.suffix.lower() == ".tmx"
+        and path.stem.lower().startswith(prefix)
+    ) if maps_dir.is_dir() else []
     if not maps:
         print(
             f"build-zone-assets: error: no TMX map matching {prefix!r} "
@@ -103,6 +108,8 @@ def main(argv: list[str] | None = None) -> int:
             "--output-dir",
             str(map_dir),
             "--mod-output-dir",
+            str(mod_dir),
+            "--obj-output-dir",
             str(mod_dir),
         ]
         mapping = root / "tools" / f"{map_path.stem}_image_names.json"

@@ -19,6 +19,7 @@ GID_MASK = 0x0FFFFFFF
 JO_MAX_FILENAME_LENGTH = 12
 JO_MAX_BASENAME_LENGTH = 8
 JO_MAX_EXTENSION_LENGTH = 3
+MAX_MODEL_PLACEMENTS = 32
 
 
 class ExportError(Exception):
@@ -48,14 +49,23 @@ class ModelPlacement:
     y: int
 
 
-class GameplayObjectPlacement(NamedTuple):
-    """A gameplay object placement from an OBJ layer."""
+@dataclass(frozen=True)
+class GameplayObjectPlacement:
+    """A validated gameplay placement from an OBJ layer."""
     name: str
     x: int
     y: int
+    object_type: str
+    instance_id: int = 0
+    enemy_type: int = 0
 
 
-def _jo_filename(source: str, extension: str, override: str | None) -> str:
+def _jo_filename(
+    source: str,
+    extension: str,
+    override: str | None,
+    property_name: str = "joengineName",
+) -> str:
     if override:
         filename = override.strip().upper()
     else:
@@ -77,7 +87,7 @@ def _jo_filename(source: str, extension: str, override: str | None) -> str:
     ):
         raise ExportError(
             f"{filename!r} is not a valid Jo Engine 8.3 filename; "
-            "set a shorter 'joengineName' property on the Tiled tile"
+            f"set a valid {property_name!r} property on the Tiled object or tile"
         )
     return filename
 
@@ -329,6 +339,95 @@ def _export_layer(
     return TileLayer(layer_name, entries)
 
 
+def _tile_layer_specs(
+    root: ET.Element,
+) -> list[tuple[ET.Element, str, int, int, float, float]]:
+    specs: list[tuple[ET.Element, str, int, int, float, float]] = []
+
+    def visit(
+        parent: ET.Element,
+        group_name: str,
+        parent_tile_x: int,
+        parent_tile_y: int,
+        parent_pixel_x: float,
+        parent_pixel_y: float,
+    ) -> None:
+        for child in parent:
+            if child.tag == "layer":
+                name = "/".join(
+                    filter(None, (group_name, child.attrib.get("name", "Layer")))
+                )
+                specs.append(
+                    (
+                        child,
+                        name,
+                        parent_tile_x,
+                        parent_tile_y,
+                        parent_pixel_x,
+                        parent_pixel_y,
+                    )
+                )
+            elif child.tag == "group":
+                name = "/".join(
+                    filter(None, (group_name, child.attrib.get("name", "Group")))
+                )
+                visit(
+                    child,
+                    name,
+                    parent_tile_x + int(child.attrib.get("x", "0")),
+                    parent_tile_y + int(child.attrib.get("y", "0")),
+                    parent_pixel_x + float(child.attrib.get("offsetx", "0")),
+                    parent_pixel_y + float(child.attrib.get("offsety", "0")),
+                )
+
+    visit(root, "", 0, 0, 0.0, 0.0)
+    return specs
+
+
+def _nonempty_tile_layer_specs(
+    specs: list[tuple[ET.Element, str, int, int, float, float]],
+    map_width: int,
+    map_height: int,
+) -> list[tuple[ET.Element, str, int, int, float, float]]:
+    return [
+        spec
+        for spec in specs
+        if any(
+            gid & GID_MASK
+            for _, _, gid in _layer_values(
+                spec[0], map_width, map_height, f"layer {spec[1]!r}"
+            )
+        )
+    ]
+
+
+def _map_tile_origin(root: ET.Element) -> tuple[int, int]:
+    map_width = int(root.attrib["width"])
+    map_height = int(root.attrib["height"])
+    specs = _nonempty_tile_layer_specs(
+        _tile_layer_specs(root),
+        map_width,
+        map_height,
+    )
+    if not specs:
+        raise ExportError("map has no non-empty tile layers")
+
+    origins: list[tuple[int, int]] = []
+    for layer, _, parent_x, parent_y, _, _ in specs:
+        layer_x = parent_x + int(layer.attrib.get("x", "0"))
+        layer_y = parent_y + int(layer.attrib.get("y", "0"))
+        data = layer.find("data")
+        chunks = data.findall("chunk") if data is not None else []
+        if chunks:
+            origins.extend(
+                (layer_x + int(chunk.attrib["x"]), layer_y + int(chunk.attrib["y"]))
+                for chunk in chunks
+            )
+        else:
+            origins.append((layer_x, layer_y))
+    return min(x for x, _ in origins), min(y for _, y in origins)
+
+
 def export_map(
     map_path: Path,
     image_extension: str = ".TGA",
@@ -367,73 +466,14 @@ def export_map(
                 has_atlas_image=tileset.has_atlas_image,
             )
 
-    layer_specs: list[
-        tuple[ET.Element, str, int, int, float, float]
-    ] = []
-
-    def visit(
-        parent: ET.Element,
-        group_name: str,
-        parent_tile_x: int,
-        parent_tile_y: int,
-        parent_pixel_x: float,
-        parent_pixel_y: float,
-    ) -> None:
-        for child in parent:
-            if child.tag == "layer":
-                name = "/".join(filter(None, (group_name, child.attrib.get("name", "Layer"))))
-                layer_specs.append(
-                    (
-                        child,
-                        name,
-                        parent_tile_x,
-                        parent_tile_y,
-                        parent_pixel_x,
-                        parent_pixel_y,
-                    )
-                )
-            elif child.tag == "group":
-                name = "/".join(filter(None, (group_name, child.attrib.get("name", "Group"))))
-                visit(
-                    child,
-                    name,
-                    parent_tile_x + int(child.attrib.get("x", "0")),
-                    parent_tile_y + int(child.attrib.get("y", "0")),
-                    parent_pixel_x + float(child.attrib.get("offsetx", "0")),
-                    parent_pixel_y + float(child.attrib.get("offsety", "0")),
-                )
-
-    visit(root, "", 0, 0, 0.0, 0.0)
+    layer_specs = _tile_layer_specs(root)
     if not layer_specs:
         raise ExportError("map has no tile layers")
-    layer_specs = [
-        spec
-        for spec in layer_specs
-        if any(
-            gid & GID_MASK
-            for _, _, gid in _layer_values(
-                spec[0], map_width, map_height, f"layer {spec[1]!r}"
-            )
-        )
-    ]
+    layer_specs = _nonempty_tile_layer_specs(layer_specs, map_width, map_height)
     if not layer_specs:
         raise ExportError("map has no non-empty tile layers")
 
-    origins: list[tuple[int, int]] = []
-    for layer, _, parent_x, parent_y, _, _ in layer_specs:
-        layer_x = parent_x + int(layer.attrib.get("x", "0"))
-        layer_y = parent_y + int(layer.attrib.get("y", "0"))
-        data = layer.find("data")
-        chunks = data.findall("chunk") if data is not None else []
-        if chunks:
-            origins.extend(
-                (layer_x + int(chunk.attrib["x"]), layer_y + int(chunk.attrib["y"]))
-                for chunk in chunks
-            )
-        else:
-            origins.append((layer_x, layer_y))
-    origin_x = min(x for x, _ in origins)
-    origin_y = min(y for _, y in origins)
+    origin_x, origin_y = _map_tile_origin(root)
 
     result = [
         _export_layer(
@@ -496,41 +536,76 @@ def export_gameplay_object_placements(
         tile_height = int(root.attrib["tileheight"])
 
     placements: list[GameplayObjectPlacement] = []
-    seen_checkpoints: set[str] = set()
-    seen_enemies: dict[str, str] = {}  # name -> enemy type prefix
+    seen_checkpoints: set[int] = set()
+    seen_enemies: set[tuple[int, int]] = set()
+    start_count = 0
+    end_count = 0
+    obj_layer_count = 0
 
-    def _parse_object_type(name: str) -> str | None:
-        """Parse and validate an object name against supported patterns."""
+    def parse_object_name(
+        name: str,
+    ) -> tuple[str, str, int, int] | None:
         if name == "Start":
-            return "start"
+            return "START", "start", 0, 0
         if name == "End":
-            return "end"
+            return "END", "end", 0, 0
 
-        # Checkpoint pattern: Checkpoint_N where N is a positive integer
-        match = re.match(r"^Checkpoint_(\d+)$", name)
+        match = re.fullmatch(r"(?:Checkpoint|Check)_(\d+)", name)
         if match:
-            num = int(match.group(1))
-            if num <= 0:
+            instance_id = int(match.group(1))
+            if instance_id > 0:
+                return (
+                    f"CHECKPOINT_{instance_id}",
+                    "checkpoint",
+                    instance_id,
+                    0,
+                )
+            return None
+
+        match = re.fullmatch(r"Enemy([12])_(\d+)", name)
+        if match:
+            enemy_type = int(match.group(1))
+            instance_id = int(match.group(2))
+        else:
+            legacy_match = re.fullmatch(r"Enemy_(\d+)", name)
+            if legacy_match:
+                enemy_type = 1
+                instance_id = int(legacy_match.group(1))
+            else:
                 return None
-            return f"checkpoint_{num}"
-
-        # Enemy patterns: Enemy1_N or Enemy2_N where N is an instance number
-        match = re.match(r"^Enemy(\d+)_\d+$", name)
-        if match:
-            type_num = match.group(1)
-            return f"enemy_{type_num}"
-
-        return None
+        if instance_id <= 0:
+            return None
+        return (
+            f"ENEMY{enemy_type}_{instance_id}",
+            "enemy",
+            instance_id,
+            enemy_type,
+        )
 
     def visit(parent: ET.Element, parent_pixel_x: float, parent_pixel_y: float) -> None:
+        nonlocal start_count, end_count, obj_layer_count
         for child in parent:
             if child.tag == "objectgroup" and child.attrib.get("name") == "OBJ":
+                obj_layer_count += 1
+                if obj_layer_count > 1:
+                    raise ExportError("map contains more than one OBJ object layer")
                 pixel_x = parent_pixel_x + float(child.attrib.get("offsetx", "0"))
                 pixel_y = parent_pixel_y + float(child.attrib.get("offsety", "0"))
                 for obj in child.findall("object"):
-                    point = obj.find("point")
-                    if point is None:
-                        continue
+                    obj_name = obj.attrib.get("name", "").strip()
+                    parsed = parse_object_name(obj_name)
+                    if parsed is None:
+                        raise ExportError(
+                            f"unknown OBJ object name {obj_name!r}; "
+                            "use Start, End, Checkpoint_N, Enemy1_N, or Enemy2_N"
+                        )
+                    object_shapes = [
+                        item for item in obj if item.tag != "properties"
+                    ]
+                    if len(object_shapes) != 1 or object_shapes[0].tag != "point":
+                        raise ExportError(
+                            f"OBJ object {obj_name!r} must be a point object"
+                        )
                     try:
                         raw_x = float(obj.attrib["x"]) + pixel_x
                         raw_y = float(obj.attrib["y"]) + pixel_y
@@ -547,39 +622,45 @@ def export_gameplay_object_placements(
                             f"coordinate ({x}, {y}) is out of range"
                         )
 
-                    obj_name = obj.attrib.get("name", "").strip()
-                    if not obj_name:
-                        continue
-
-                    object_type = _parse_object_type(obj_name)
-                    if object_type is None:
-                        raise ExportError(
-                            f"unknown OBJ object name {obj_name!r}; "
-                            "use Start, End, Checkpoint_N, Enemy1_N, or Enemy2_N"
-                        )
-
-                    placements.append(GameplayObjectPlacement(obj_name, x, y))
-
-                    # Track duplicates and conflicts
-                    if object_type.startswith("checkpoint_"):
-                        checkpoint_id = object_type.split("_")[1]
-                        if checkpoint_id in seen_checkpoints:
+                    name, object_type, instance_id, enemy_type = parsed
+                    if object_type == "start":
+                        start_count += 1
+                        if start_count > 1:
+                            raise ExportError("OBJ layer contains more than one Start")
+                    elif object_type == "end":
+                        end_count += 1
+                        if end_count > 1:
+                            raise ExportError("OBJ layer contains more than one End")
+                    elif object_type == "checkpoint":
+                        if instance_id in seen_checkpoints:
                             raise ExportError(
-                                f"duplicate checkpoint ID {checkpoint_id} at "
+                                f"duplicate checkpoint ID {instance_id} at "
                                 f"({x}, {y}); previous at unknown position"
                             )
-                        seen_checkpoints.add(checkpoint_id)
-
-                    if object_type.startswith("enemy_"):
-                        # Extract enemy type prefix (e.g., "1" from "enemy_1")
-                        enemy_type = object_type[7:]  # removes "enemy_"
-                        enemy_key = object_type
+                        if len(seen_checkpoints) >= 16:
+                            raise ExportError("OBJ layer exceeds 16 checkpoints")
+                        seen_checkpoints.add(instance_id)
+                    else:
+                        enemy_key = (enemy_type, instance_id)
                         if enemy_key in seen_enemies:
                             raise ExportError(
-                                f"duplicate enemy {enemy_key} at "
+                                f"duplicate Enemy{enemy_type} ID {instance_id} at "
                                 f"({x}, {y}); previous at unknown position"
                             )
-                        seen_enemies[enemy_key] = enemy_type
+                        if len(seen_enemies) >= 16:
+                            raise ExportError("OBJ layer exceeds 16 enemies")
+                        seen_enemies.add(enemy_key)
+
+                    placements.append(
+                        GameplayObjectPlacement(
+                            name,
+                            x,
+                            y,
+                            object_type,
+                            instance_id,
+                            enemy_type,
+                        )
+                    )
 
             elif child.tag == "group":
                 visit(
@@ -589,6 +670,8 @@ def export_gameplay_object_placements(
                 )
 
     visit(root, 0.0, 0.0)
+    if obj_layer_count and start_count != 1:
+        raise ExportError("OBJ layer must contain exactly one Start object")
     return placements
 
 
@@ -622,12 +705,12 @@ def _model_filename(obj: ET.Element) -> str:
     override = _object_properties(obj).get("joengineModel")
     name = override.strip() if override else obj.attrib.get("name", "").strip()
     if not name:
-        raise ExportError("Tiled object in an ObjectLayer has no name")
+        raise ExportError("Tiled object in the MOD layer has no name")
     if not override:
         name = name.split("_", 1)[0]
     if not name.lower().endswith(".jom"):
         name = f"{name}.JOM"
-    return _jo_filename(name, ".JOM", name)
+    return _jo_filename(name, ".JOM", name, "joengineModel")
 
 
 def export_model_placements(
@@ -650,15 +733,26 @@ def export_model_placements(
         tile_height = int(root.attrib["tileheight"])
 
     placements: list[ModelPlacement] = []
+    mod_layer_count = 0
 
     def visit(parent: ET.Element, parent_pixel_x: float, parent_pixel_y: float) -> None:
+        nonlocal mod_layer_count
         for child in parent:
             if child.tag == "objectgroup" and child.attrib.get("name") == "MOD":
+                mod_layer_count += 1
+                if mod_layer_count > 1:
+                    raise ExportError("map contains more than one MOD object layer")
                 pixel_x = parent_pixel_x + float(child.attrib.get("offsetx", "0"))
                 pixel_y = parent_pixel_y + float(child.attrib.get("offsety", "0"))
                 for obj in child.findall("object"):
-                    if obj.find("point") is None:
-                        continue
+                    object_shapes = [
+                        item for item in obj if item.tag != "properties"
+                    ]
+                    if len(object_shapes) != 1 or object_shapes[0].tag != "point":
+                        raise ExportError(
+                            f"MOD object {obj.attrib.get('name', 'unnamed')!r} "
+                            "must be a point object"
+                        )
                     try:
                         raw_x = float(obj.attrib["x"]) + pixel_x
                         raw_y = float(obj.attrib["y"]) + pixel_y
@@ -673,6 +767,10 @@ def export_model_placements(
                         raise ExportError(
                             f"object {obj.attrib.get('name', 'unnamed')!r} "
                             f"coordinate ({x}, {y}) is out of range"
+                        )
+                    if len(placements) >= MAX_MODEL_PLACEMENTS:
+                        raise ExportError(
+                            f"MOD layer exceeds {MAX_MODEL_PLACEMENTS} models"
                         )
                     placements.append(ModelPlacement(_model_filename(obj), x, y))
             elif child.tag == "group":
@@ -739,7 +837,7 @@ def main(argv: list[str] | None = None) -> int:
         "--obj-output-dir",
         type=Path,
         default=None,
-        help="destination for .OBJMAP files (default: map directory)",
+        help="destination for .OBJMAP files (default: sibling MOD directory)",
     )
     args = parser.parse_args(argv)
 
@@ -770,24 +868,7 @@ def main(argv: list[str] | None = None) -> int:
         root = ET.parse(args.map).getroot()
         tile_width = int(root.attrib["tilewidth"])
         tile_height = int(root.attrib["tileheight"])
-        origin_x = 0
-        origin_y = 0
-        chunk_y = []
-        for layer in root.findall(".//layer"):
-            data = layer.find("data")
-            chunks = data.findall("chunk") if data is not None else []
-            if chunks:
-                origin_x = min(
-                    min(origin_x, int(layer.attrib.get("x", "0")) +
-                        int(chunk.attrib["x"]))
-                    for chunk in chunks
-                )
-                chunk_y.extend(
-                    int(layer.attrib.get("y", "0")) + int(chunk.attrib["y"])
-                    for chunk in chunks
-                )
-        if chunk_y:
-            origin_y = min(chunk_y)
+        origin_x, origin_y = _map_tile_origin(root)
 
         placements = export_model_placements(
             args.map,
@@ -796,10 +877,10 @@ def main(argv: list[str] | None = None) -> int:
             tile_width,
             tile_height,
         )
+        mod_output_dir = args.mod_output_dir or (output_dir.parent / "MOD")
+        mod_output_path = mod_output_dir / f"{prefix}.MODMAP"
         if placements:
-            mod_output_dir = args.mod_output_dir or (output_dir.parent / "MOD")
             mod_output_dir.mkdir(parents=True, exist_ok=True)
-            mod_output_path = mod_output_dir / f"{prefix}.MODMAP"
             mod_output_path.write_text(
                 "".join(
                     f"{placement.filename}\t{placement.x}\t{placement.y}\n"
@@ -812,34 +893,39 @@ def main(argv: list[str] | None = None) -> int:
                 f"{mod_output_path}: "
                 f"{len(placements)} 3D model placement(s)"
             )
+        elif mod_output_path.exists():
+            mod_output_path.unlink()
 
-        # Export OBJMAP if OBJ layer has placements
-        try:
-            obj_placements = export_gameplay_object_placements(
-                args.map,
-                origin_x,
-                origin_y,
-                tile_width,
-                tile_height,
+        obj_placements = export_gameplay_object_placements(
+            args.map,
+            origin_x,
+            origin_y,
+            tile_width,
+            tile_height,
+        )
+        if obj_placements:
+            obj_output_dir = args.obj_output_dir or (
+                mod_output_dir
             )
-            if obj_placements:
-                obj_output_dir = args.obj_output_dir or output_dir
-                obj_output_dir.mkdir(parents=True, exist_ok=True)
-                obj_output_path = obj_output_dir / f"{prefix}.OBJMAP"
-                obj_output_path.write_text(
-                    "".join(
-                        f"{placement.name}\t{placement.x}\t{placement.y}\n"
-                        for placement in obj_placements
-                    ),
-                    encoding="ascii",
-                    newline="\n",
-                )
-                print(
-                    f"{obj_output_path}: "
-                    f"{len(obj_placements)} gameplay object placement(s)"
-                )
-        except ExportError as exc:
-            print(f"tiled_to_jo_map: OBJMAP error: {exc}", file=sys.stderr)
+            obj_output_dir.mkdir(parents=True, exist_ok=True)
+            obj_output_path = obj_output_dir / f"{prefix}.OBJMAP"
+            obj_output_path.write_text(
+                "".join(
+                    f"{placement.name}\t{placement.x}\t{placement.y}\n"
+                    for placement in obj_placements
+                ),
+                encoding="ascii",
+                newline="\n",
+            )
+            print(
+                f"{obj_output_path}: "
+                f"{len(obj_placements)} gameplay object placement(s)"
+            )
+        else:
+            obj_output_dir = args.obj_output_dir or mod_output_dir
+            obj_output_path = obj_output_dir / f"{prefix}.OBJMAP"
+            if obj_output_path.exists():
+                obj_output_path.unlink()
 
     except (ExportError, OSError, ValueError, KeyError) as exc:
         print(f"tiled_to_jo_map: error: {exc}", file=sys.stderr)
