@@ -231,7 +231,7 @@ coordinate range.
 
 ### Checkpoints
 
-- Names use `Checkpoint_N`.
+- Names use `Check_N`.
 - `N` must be a positive integer.
 - Duplicate IDs are invalid.
 - Future collision logic will update the player's respawn coordinates.
