@@ -26,7 +26,7 @@
                 "JO_MAX_FILE_IN_IMAGE_PACK=32",
                 "JO_MAP_MAX_LAYER=8",
                 "JO_MAX_SPRITE_ANIM=16",
-                "JO_SCREEN_HEIGHT=240",
+                "JO_NTSC=1",
                 "JO_MAX_FS_BACKGROUND_JOBS=1",
                 "JO_DEBUG",
                 "JO_NTSC_VERSION"
