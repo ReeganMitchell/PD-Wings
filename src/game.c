@@ -2,6 +2,7 @@
 
 #include "game.h"
 #include "game_state.h"
+#include "enemy.h"
 #include "input.h"
 #include "level.h"
 #include "utils.h"
@@ -26,6 +27,9 @@ static void game_switch_level(level_id id)
     if (level_switch(id, &g_game.level))
     {
         player_reset(&g_game.player, &g_game.level);
+        if (!enemy_initialize_for_level(&g_game))
+            jo_core_error("Failed to initialize enemies for level %s",
+                          level_get_prefix(g_game.level.id));
     }
     if (resume_cd)
         jo_audio_resume_cd();
@@ -78,6 +82,7 @@ static void game_update_simulation(void)
         input_update_movement(&g_game);
         input_update_actions(&g_game);
         player_update(&g_game);
+        enemy_update(&g_game);
         player_update_animation(&g_game.player);
         jo_profile_end(JO_PROFILE_USER(0));
 
@@ -94,7 +99,8 @@ bool game_init(void)
 {
     g_game.level.id = LEVEL_TEST;
     if (!level_load_assets(LEVEL_TEST, &g_game.level) ||
-        !player_load_assets(&g_game.player))
+        !player_load_assets(&g_game.player) ||
+        !enemy_load_assets())
         return false;
     game_reset();
     profiler_init();
@@ -108,6 +114,9 @@ void game_reset(void)
 {
     level_reset(&g_game.level);
     player_reset(&g_game.player, &g_game.level);
+    if (!enemy_initialize_for_level(&g_game))
+        jo_core_error("Failed to initialize enemies for level %s",
+                      level_get_prefix(g_game.level.id));
 }
 
 void game_loop(void)
@@ -119,6 +128,7 @@ void game_loop(void)
     jo_profile_begin(JO_PROFILE_USER(1));
     level_draw(&g_game.level);
     player_draw(&g_game.player);
+    enemy_draw(&g_game);
     hud_draw(&g_game);
     jo_profile_end(JO_PROFILE_USER(1));
 

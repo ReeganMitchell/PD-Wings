@@ -1,9 +1,11 @@
 #include <jo/jo.h>
 
+#include "enemy.h"
 #include "game_state.h"
 #include "level.h"
 #include "player.h"
 #include "player_character.h"
+#include "utils.h"
 
 #define PLAYER_SCREEN_START_X       (100)
 #define PLAYER_SCREEN_START_Y       (250)
@@ -51,6 +53,7 @@ static player_character_runtime *current_character_runtime(
 static bool load_character_animations(player_character_runtime *character)
 {
     jo_img sheet = { 0 };
+    unsigned int directory_depth = 0;
     unsigned int i;
     bool success = false;
 
@@ -60,15 +63,15 @@ static bool load_character_animations(player_character_runtime *character)
                       jo_get_last_error());
         return false;
     }
+    ++directory_depth;
     if (!jo_fs_cd(character->definition->directory))
     {
         jo_core_error("Failed to enter %s character directory: %s",
                       character->definition->name, jo_get_last_error());
-        if (!jo_fs_cd(JO_PARENT_DIR))
-            jo_core_error("Failed to return to CD root: %s",
-                          jo_get_last_error());
+        cd_return_to_root(directory_depth);
         return false;
     }
+    ++directory_depth;
 
     g_player_cached_frame_count = 0;
 
@@ -146,17 +149,8 @@ static bool load_character_animations(player_character_runtime *character)
     if (i == character->definition->animation_count)
         success = true;
 
-    if (!jo_fs_cd(JO_PARENT_DIR))
-    {
-        jo_core_error("Failed to return from %s character directory: %s",
-                      character->definition->name, jo_get_last_error());
+    if (!cd_return_to_root(directory_depth))
         return false;
-    }
-    else if (!jo_fs_cd(JO_PARENT_DIR))
-    {
-        jo_core_error("Failed to return to CD root: %s", jo_get_last_error());
-        return false;
-    }
     if (success)
         g_uploaded_animation_slot = -1;
     return success;
@@ -363,7 +357,8 @@ void player_reset(player_state *player, level_state *level)
     player->x = PLAYER_SCREEN_START_X;
     player->y = PLAYER_SCREEN_START_Y;
     level->map_x = level->respawn_x - player->x;
-    level->map_y = level->respawn_y - player->y;
+    level->map_y = level->respawn_y - player->y -
+                   PLAYER_COLLISION_BOTTOM;
     player->facing_left = false;
     player->can_jump = true;
     player->wall_collision = false;
@@ -477,6 +472,12 @@ void player_update(game_state *game)
         if (has_wall_at_map_x(game, next_map_x, direction))
         {
             player->wall_collision = true;
+            player->physics.speed = JO_FIXED_0;
+            player->horizontal_remainder = JO_FIXED_0;
+            break;
+        }
+        if (enemy_blocks_player_at_map_x(game, next_map_x))
+        {
             player->physics.speed = JO_FIXED_0;
             player->horizontal_remainder = JO_FIXED_0;
             break;
@@ -627,4 +628,18 @@ void player_draw(const player_state *player)
                       PLAYER_DRAW_DEPTH);
     if (player->facing_left)
         jo_sprite_disable_horizontal_flip();
+}
+
+void player_get_world_bounds(
+    const player_state *player,
+    const level_state *level,
+    int *left,
+    int *top,
+    int *right,
+    int *bottom)
+{
+    *left = level->map_x + player->x + PLAYER_COLLISION_LEFT;
+    *top = level->map_y + player->y + PLAYER_COLLISION_TOP;
+    *right = level->map_x + player->x + PLAYER_COLLISION_RIGHT;
+    *bottom = level->map_y + player->y + PLAYER_COLLISION_BOTTOM;
 }

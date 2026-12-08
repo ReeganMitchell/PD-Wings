@@ -107,6 +107,10 @@ Start with a small number of modules and split only as the code needs it:
 - `src/input.c/.h` — controller polling and movement input.
 - `src/level.c/.h` — map and texture loading, reset, and drawing.
 - `src/player.c/.h` — shared movement, collision, animation, and player drawing.
+- `src/enemy.c/.h` — shared enemy lifecycle, placement instantiation, and
+  common update/draw coordination.
+- `src/enemies/<enemy>.c/.h` — individual enemy behavior and animation data,
+  beginning with TST.
 - `game_flow.c/.h` — active state, transition requests, and state lifecycle.
 - `level.c/.h` — zone/level metadata, map loading, and spawn/camera setup.
 - `player.c/.h` — shared movement and collision logic, parameterized by
@@ -275,6 +279,40 @@ changing levels, handle any required unloading/reloading deliberately and
 preserve the selected character and intended campaign state; reset
 level-specific player/camera state as appropriate.
 
+## Enemy runtime and combat
+
+Treat enemies as level-owned entities with shared movement, collision,
+animation, health, and lifecycle state, and keep AI and tuning in one
+implementation per enemy type. Store placements in world coordinates and
+translate them using the level's map offsets for collision and drawing. Update
+enemies on the same fixed simulation step as the player. Enemy collision with
+the level should use the existing map collision-mask approach with
+enemy-specific bounds; player detection and overlap should use consistent
+world/camera coordinates.
+
+The first enemy is TST: idle outside a detection radius, pursue the player
+when detected, and play a one-shot jab in attack range. Reuse
+`ENEMY1_N` OBJMAP placements. Each level's `level_descriptor` in
+`src/level.c` directly maps its type slots to `enemy_archetype_id` values,
+without a separate roster asset or parser. TEST already has `ENEMY1_1` at
+`(1440, 384)` and maps its first type slot to TST.
+
+Keep common health and alive/dead state in the base enemy data. Implement the
+movement and attack-animation loop before adding damage rules. Then add
+player-to-enemy and enemy-to-player hit detection, attack hit windows,
+damage/knockback, invulnerability timing, and death handling as a separate
+combat increment. An attack animation alone must not count as a hit.
+
+Enemy animation assets belong under `cd/CPU/<three-letter-code>/`, separate
+from player assets. TST uses the Idle, Run, and Punch Jab sheets from
+`projFiles/Nov 16th (woodcutting animation added)/`, converted to Jo Engine
+BIN sheets. The current player has one replaceable VDP1 sprite slot, so the
+enemy renderer uses shared per-frame VDP1 sprites so multiple TST instances can
+display different animation frames without copying textures per instance.
+Budget VDP1 use before raising the current placement cap. See
+[ENEMY_IMPLEMENTATION_PLAN.md](./ENEMY_IMPLEMENTATION_PLAN.md) for the proposed
+module split, roster format, asset dimensions, and implementation sequence.
+
 ## Rendering composition
 
 Keep 3D background rendering and 2D platform gameplay as separate
@@ -282,7 +320,7 @@ responsibilities. Prototype the intended ordering on hardware/emulators:
 
 1. Draw/update the 3D background scene.
 2. Draw the scrolling 2D map.
-3. Draw the player and other gameplay sprites.
+3. Draw the player, enemies, and other gameplay sprites.
 4. Draw foreground effects and HUD elements in their intended depth/order.
 
 This is a proposal, not a guarantee of render-layer behavior: validate that
@@ -349,16 +387,19 @@ Build the smallest scene that exercises all three technical goals:
 2. Verify both characters use the same controller and that their intended
    differences are represented without duplicating core movement/collision.
 3. Load and scroll a JoMapEditor map; verify ground and wall collision.
-4. Draw a simple 3D background behind the 2D playfield.
-5. Fill the meter, enter powered-up state, and verify the selected character's
+4. Spawn TST from the TEST level definition and OBJMAP; verify map collision,
+   detection, pursuit, facing, and close-range jab animation.
+5. Draw a simple 3D background behind the 2D playfield.
+6. Fill the meter, enter powered-up state, and verify the selected character's
    alternate zone track plays; leave powered-up state and verify regular zone
    music is restored.
-6. Play a short scripted pre-boss cutscene with dialogue and a portrait, then
+7. Play a short scripted pre-boss cutscene with dialogue and a portrait, then
    enter a simple boss encounter and verify the boss theme takes priority even
    if the character powers up.
-7. Verify music changes happen at intended boundaries and gameplay pauses
+8. Verify music changes happen at intended boundaries and gameplay pauses
    correctly during the cutscene.
-8. Confirm transitions and rendering in an emulator.
+9. Confirm transitions, enemy/player sprite coexistence, and rendering in an
+   emulator.
 
 ### Current prototype status
 
@@ -370,7 +411,7 @@ profiles currently reuse `SNC.BIN`; their only test difference is max speed
 (6 versus 5), so replace these placeholders with the actual character assets
 and design parameters when available. The map scrolls with the player and
 uses Jo Engine's vertical and hitbox collision helpers. CD audio is also
-enabled and the test `audio/track1.wav` is started as CD track 2.
+enabled and the test `audio/lvl_test.wav` is started as CD track 2.
 
 The vertical slice should prove the shared character path and a representative
 level-to-boss progression and one cutscene handoff, not implement all six

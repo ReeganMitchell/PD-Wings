@@ -39,10 +39,10 @@ version is identical.
   discarded.
 - `.vscode/c_cpp_properties.json` has one IntelliSense configuration matching
   the shared 240-line build profile.
-- CD audio files are read from `audio/`; the current `track1.wav` is CD audio
+- CD audio files are read from `audio/`; the current `lvl_test.wav` is CD audio
   track 2 because track 1 contains game data.
 - `JO_CD_SECTOR_SIZE = 2352` builds a combined `game.bin` disc image so the cue
-  sheet references that single file instead of the nested `audio/track1.wav`
+  sheet references that single file instead of the nested `audio/lvl_test.wav`
   path rejected by Mednafen's default path security check.
 - The project `makefile` explicitly lists the application modules in `SRCS`
   and adds `src/` to the include path; add each new C implementation file
@@ -54,10 +54,12 @@ version is identical.
 
 - The game defaults to `LEVEL_TEST`, loading `TESTG.MAP` and `TESTC.MAP` from
   `cd/LVL/TEST/`; Z1A1 assets are under `cd/LVL/ZONE1/`. Each playable level
-  reads its start and checkpoint placements from its `.OBJMAP`. The player
-  remains anchored near screen coordinates (100, 250), and map offsets are
-  initialized from the selected level's world-space start point. The graphics
-  map is drawn, while the collision map is only queried.
+  reads start, checkpoint, and enemy placements from its `.OBJMAP`. Placement
+  Y coordinates mark the bottom of the entity's collision bounds (the feet),
+  not the sprite's top edge. The player remains anchored near screen
+  coordinates (100, 250), and map offsets are initialized from the selected
+  level's world-space start point. The graphics map is drawn, while the
+  collision map is only queried.
   The sky uses the VDP2 back-screen color. Map tiles draw at depth 300 and the
   player at depth 250; 3D scenery should use a depth greater than 300 to stay
   behind the map.

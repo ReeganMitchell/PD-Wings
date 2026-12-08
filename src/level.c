@@ -19,6 +19,7 @@ static const level_descriptor g_level_descriptors[LEVEL_LEVEL_COUNT] = {
         "TESTC.MAP",
         "TEST.MODMAP",
         "TEST.OBJMAP",
+        { ENEMY_ARCHETYPE_TST, ENEMY_ARCHETYPE_NONE },
     },
     {
         LEVEL_Z1A1,
@@ -30,6 +31,7 @@ static const level_descriptor g_level_descriptors[LEVEL_LEVEL_COUNT] = {
         "Z1A1C.MAP",
         "Z1A1.MODMAP",
         "Z1A1.OBJMAP",
+        { ENEMY_ARCHETYPE_NONE, ENEMY_ARCHETYPE_NONE },
     },
     {
         LEVEL_Z1A2,
@@ -41,6 +43,7 @@ static const level_descriptor g_level_descriptors[LEVEL_LEVEL_COUNT] = {
         "Z1A2C.MAP",
         "Z1A2.MODMAP",
         "Z1A2.OBJMAP",
+        { ENEMY_ARCHETYPE_NONE, ENEMY_ARCHETYPE_NONE },
     },
     {
         LEVEL_Z2A1,
@@ -52,6 +55,7 @@ static const level_descriptor g_level_descriptors[LEVEL_LEVEL_COUNT] = {
         "Z2A1C.MAP",
         "Z2A1.MODMAP",
         "Z2A1.OBJMAP",
+        { ENEMY_ARCHETYPE_NONE, ENEMY_ARCHETYPE_NONE },
     },
     {
         LEVEL_Z2A2,
@@ -63,6 +67,7 @@ static const level_descriptor g_level_descriptors[LEVEL_LEVEL_COUNT] = {
         "Z2A2C.MAP",
         "Z2A2.MODMAP",
         "Z2A2.OBJMAP",
+        { ENEMY_ARCHETYPE_NONE, ENEMY_ARCHETYPE_NONE },
     },
     {
         LEVEL_Z3A1,
@@ -74,6 +79,7 @@ static const level_descriptor g_level_descriptors[LEVEL_LEVEL_COUNT] = {
         "Z3A1C.MAP",
         "Z3A1.MODMAP",
         "Z3A1.OBJMAP",
+        { ENEMY_ARCHETYPE_NONE, ENEMY_ARCHETYPE_NONE },
     },
     {
         LEVEL_Z3A2,
@@ -85,6 +91,7 @@ static const level_descriptor g_level_descriptors[LEVEL_LEVEL_COUNT] = {
         "Z3A2C.MAP",
         "Z3A2.MODMAP",
         "Z3A2.OBJMAP",
+        { ENEMY_ARCHETYPE_NONE, ENEMY_ARCHETYPE_NONE },
     },
     {
         LEVEL_Z4A1,
@@ -96,6 +103,7 @@ static const level_descriptor g_level_descriptors[LEVEL_LEVEL_COUNT] = {
         "Z4A1C.MAP",
         "Z4A1.MODMAP",
         "Z4A1.OBJMAP",
+        { ENEMY_ARCHETYPE_NONE, ENEMY_ARCHETYPE_NONE },
     },
     {
         LEVEL_Z4A2,
@@ -107,6 +115,7 @@ static const level_descriptor g_level_descriptors[LEVEL_LEVEL_COUNT] = {
         "Z4A2C.MAP",
         "Z4A2.MODMAP",
         "Z4A2.OBJMAP",
+        { ENEMY_ARCHETYPE_NONE, ENEMY_ARCHETYPE_NONE },
     },
     {
         LEVEL_FINAL,
@@ -118,6 +127,7 @@ static const level_descriptor g_level_descriptors[LEVEL_LEVEL_COUNT] = {
         "FINC.MAP",
         "FIN.MODMAP",
         "FIN.OBJMAP",
+        { ENEMY_ARCHETYPE_NONE, ENEMY_ARCHETYPE_NONE },
     },
 };
 

@@ -34,8 +34,23 @@ typedef enum
 typedef enum
 {
     LEVEL_ENEMY_TYPE_1,
-    LEVEL_ENEMY_TYPE_2
+    LEVEL_ENEMY_TYPE_2,
+    LEVEL_ENEMY_TYPE_COUNT
 } level_enemy_type;
+
+typedef enum
+{
+    ENEMY_ARCHETYPE_NONE,
+    ENEMY_ARCHETYPE_TST,
+    ENEMY_ARCHETYPE_COUNT
+} enemy_archetype_id;
+
+typedef enum
+{
+    ENEMY_BEHAVIOR_IDLE,
+    ENEMY_BEHAVIOR_CHASE,
+    ENEMY_BEHAVIOR_ATTACK
+} enemy_behavior_state;
 
 typedef struct
 {
@@ -91,8 +106,35 @@ typedef struct
 
 typedef struct
 {
+    enemy_archetype_id archetype;
+    enemy_behavior_state behavior;
+    jo_sidescroller_physics_params physics;
+    jo_fixed horizontal_remainder;
+    jo_fixed vertical_remainder;
+    unsigned short animation_frame;
+    unsigned short attack_cooldown;
+    unsigned char animation_frame_skip;
+    int x;
+    int y;
+    int collision_left;
+    int collision_right;
+    int collision_top;
+    int collision_bottom;
+    int active_animation_index;
+    int sprite_id;
+    unsigned short health;
+    unsigned short max_health;
+    bool facing_left;
+    bool attack_animation_finished;
+    bool alive;
+} enemy_state;
+
+typedef struct
+{
     level_state level;
     player_state player;
+    unsigned short enemy_count;
+    enemy_state enemies[LEVEL_MAX_ENEMIES];
 } game_state;
 
 #endif

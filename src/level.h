@@ -22,6 +22,7 @@ typedef struct
     char collision_map[16];
     char modmap[16];
     char objmap[16];
+    enemy_archetype_id enemy_roster[LEVEL_ENEMY_TYPE_COUNT];
 } level_descriptor;
 
 typedef struct

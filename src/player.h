@@ -13,5 +13,12 @@ int player_get_max_speed(const player_state *player);
 void player_update(game_state *game);
 void player_update_animation(player_state *player);
 void player_draw(const player_state *player);
+void player_get_world_bounds(
+    const player_state *player,
+    const level_state *level,
+    int *left,
+    int *top,
+    int *right,
+    int *bottom);
 
 #endif

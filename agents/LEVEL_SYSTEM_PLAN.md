@@ -270,6 +270,8 @@ coordinate range.
 - Instances with the same type and ID are invalid.
 - Legacy `Enemy_N` is stored as type 1 until the Tiled source assigns an
   explicit enemy type.
+- Each level's `level_descriptor` in `src/level.c` maps enemy type slots
+  directly to `enemy_archetype_id` values; no separate roster asset is needed.
 - The runtime stores placements now but does not add AI or rendering behavior
   in this phase.
 - Unknown object categories should fail exporter validation instead of being

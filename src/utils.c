@@ -390,7 +390,37 @@ static bool level_load_objmap(
     return success;
 }
 
-static bool level_return_to_cd_root(unsigned int directory_depth)
+static bool level_validate_enemy_placements(
+    const level_descriptor *descriptor,
+    const level_state *level)
+{
+    unsigned int i;
+
+    for (i = 0; i < level->enemy_count; ++i)
+    {
+        const level_enemy_placement *placement = &level->enemies[i];
+        enemy_archetype_id archetype;
+
+        if (placement->type >= LEVEL_ENEMY_TYPE_COUNT)
+        {
+            jo_core_error("Level %s has an invalid enemy type slot",
+                          descriptor->prefix);
+            return false;
+        }
+        archetype = descriptor->enemy_roster[placement->type];
+        if (archetype <= ENEMY_ARCHETYPE_NONE ||
+            archetype >= ENEMY_ARCHETYPE_COUNT)
+        {
+            jo_core_error(
+                "Level %s does not define an enemy for placement %u",
+                descriptor->prefix, (unsigned int)placement->id);
+            return false;
+        }
+    }
+    return true;
+}
+
+bool cd_return_to_root(unsigned int directory_depth)
 {
     bool success = true;
 
@@ -407,7 +437,9 @@ static bool level_return_to_cd_root(unsigned int directory_depth)
     return success;
 }
 
-static bool level_assets_available(const level_descriptor *descriptor)
+static bool level_assets_available(
+    const level_descriptor *descriptor,
+    level_state *level)
 {
     unsigned int directory_depth = 0;
     bool success = false;
@@ -481,10 +513,13 @@ static bool level_assets_available(const level_descriptor *descriptor)
                       descriptor->prefix, descriptor->objmap);
         goto cleanup;
     }
+    if (!level_load_objmap(descriptor, level) ||
+        !level_validate_enemy_placements(descriptor, level))
+        goto cleanup;
     success = true;
 
 cleanup:
-    if (!level_return_to_cd_root(directory_depth))
+    if (!cd_return_to_root(directory_depth))
         success = false;
     return success;
 }
@@ -501,11 +536,11 @@ bool level_load_assets(level_id id, level_state *level)
         jo_core_error("Invalid level id %d", (int)id);
         return false;
     }
-    if (!level_assets_available(descriptor))
+    loaded_level.id = id;
+    if (!level_assets_available(descriptor, &loaded_level))
         return false;
     level_clear_maps();
     level_clear_models();
-    loaded_level.id = id;
 
     if (!jo_fs_cd("LVL"))
     {
@@ -557,13 +592,12 @@ bool level_load_assets(level_id id, level_state *level)
         goto cleanup;
     }
     ++directory_depth;
-    if (!level_load_model_map(descriptor) ||
-        !level_load_objmap(descriptor, &loaded_level))
+    if (!level_load_model_map(descriptor))
         goto cleanup;
     success = true;
 
 cleanup:
-    if (!level_return_to_cd_root(directory_depth))
+    if (!cd_return_to_root(directory_depth))
         success = false;
     if (!success)
     {
