@@ -607,7 +607,8 @@ cleanup:
     }
     jo_set_default_background_color(LEVEL_SKY_COLOR);
     jo_3d_camera_init(&g_level_camera);
-    jo_3d_camera_set_viewpoint(&g_level_camera, 0, 0, -150);
+    jo_3d_camera_set_viewpoint(
+        &g_level_camera, 0, 0, -LEVEL_MODEL_CAMERA_DISTANCE);
     jo_3d_camera_set_target(&g_level_camera, 0, 0, 0);
     *level = loaded_level;
     level_reset(level);

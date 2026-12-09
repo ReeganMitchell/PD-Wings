@@ -17,22 +17,49 @@ static game_state g_game;
 static unsigned int g_simulation_last_vblank;
 static unsigned int g_simulation_accumulator;
 
+static void game_play_level_music(level_id id)
+{
+    const level_descriptor *descriptor = level_get_descriptor(id);
+    char filename[16];
+
+    jo_audio_stop_music();
+    if (descriptor == JO_NULL)
+        return;
+
+    if (!jo_fs_cd("LVL"))
+    {
+        jo_core_error("Failed to enter music directory for level %s",
+                      descriptor->prefix);
+        return;
+    }
+    if (!jo_fs_cd(descriptor->zone_dir))
+    {
+        jo_fs_cd(JO_PARENT_DIR);
+        jo_core_error("Failed to enter music directory for level %s",
+                      descriptor->prefix);
+        return;
+    }
+
+    jo_snprintf(filename, sizeof(filename), "%s.WAV", descriptor->prefix);
+    if (jo_fs_file_exists(filename))
+    {
+        if (!jo_audio_play_music(filename, true))
+            jo_core_error("Failed to stream %s", filename);
+    }
+    jo_fs_cd(JO_PARENT_DIR);
+    jo_fs_cd(JO_PARENT_DIR);
+}
+
 static void game_switch_level(level_id id)
 {
-    bool resume_cd = jo_audio_is_cd_playing() &&
-                     !jo_audio_is_cd_paused();
-
-    if (resume_cd)
-        jo_audio_pause_cd();
     if (level_switch(id, &g_game.level))
     {
         player_reset(&g_game.player, &g_game.level);
         if (!enemy_initialize_for_level(&g_game))
             jo_core_error("Failed to initialize enemies for level %s",
                           level_get_prefix(g_game.level.id));
+        game_play_level_music(id);
     }
-    if (resume_cd)
-        jo_audio_resume_cd();
 }
 
 static void game_switch_relative_level(bool previous)
@@ -64,14 +91,7 @@ static void game_update_simulation(void)
         jo_profile_begin(JO_PROFILE_USER(0));
         if (input_character_switch_requested())
         {
-            bool resume_cd = jo_audio_is_cd_playing() &&
-                             !jo_audio_is_cd_paused();
-
-            if (resume_cd)
-                jo_audio_pause_cd();
             input_update_character_selection(&g_game);
-            if (resume_cd)
-                jo_audio_resume_cd();
         }
         if (input_level_previous_requested())
             game_switch_relative_level(true);
@@ -106,7 +126,7 @@ bool game_init(void)
     profiler_init();
     g_simulation_last_vblank = jo_core_get_vblank_count();
     g_simulation_accumulator = 0;
-    jo_audio_play_cd_track(2, 2, true);
+    game_play_level_music(LEVEL_TEST);
     return true;
 }
 

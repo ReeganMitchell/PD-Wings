@@ -232,10 +232,6 @@ void level_draw(const level_state *level)
 
             jo_3d_push_matrix();
             {
-                jo_3d_set_scale(
-                    LEVEL_MODEL_SCALE,
-                    LEVEL_MODEL_SCALE,
-                    LEVEL_MODEL_SCALE);
                 projection = jo_3d_get_projection_distance();
                 depth = LEVEL_MODEL_VIEW_DEPTH;
 
@@ -252,7 +248,11 @@ void level_draw(const level_state *level)
                 jo_3d_translate_matrix_fixed(
                     required_x,
                     required_y,
-                    jo_int2fixed(depth));
+                    jo_int2fixed(depth - LEVEL_MODEL_CAMERA_DISTANCE));
+                jo_3d_set_scale_fixed(
+                    JO_FIXED_1,
+                    JO_FIXED_1,
+                    LEVEL_MODEL_DEPTH_SCALE);
                 jo_3d_model_draw(g_level_models[i].model);
             }
             jo_3d_pop_matrix();

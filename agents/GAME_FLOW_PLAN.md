@@ -411,7 +411,8 @@ profiles currently reuse `SNC.BIN`; their only test difference is max speed
 (6 versus 5), so replace these placeholders with the actual character assets
 and design parameters when available. The map scrolls with the player and
 uses Jo Engine's vertical and hitbox collision helpers. CD audio is also
-enabled and the test `audio/lvl_test.wav` is started as CD track 2.
+enabled and each level's `<LEVEL_PREFIX>.WAV` is streamed from its zone folder
+with IMA-ADPCM.
 
 The vertical slice should prove the shared character path and a representative
 level-to-boss progression and one cutscene handoff, not implement all six

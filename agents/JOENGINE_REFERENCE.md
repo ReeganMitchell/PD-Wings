@@ -39,11 +39,13 @@ version is identical.
   discarded.
 - `.vscode/c_cpp_properties.json` has one IntelliSense configuration matching
   the shared 240-line build profile.
-- CD audio files are read from `audio/`; the current `lvl_test.wav` is CD audio
-  track 2 because track 1 contains game data.
-- `JO_CD_SECTOR_SIZE = 2352` builds a combined `game.bin` disc image so the cue
-  sheet references that single file instead of the nested `audio/lvl_test.wav`
-  path rejected by Mednafen's default path security check.
+- Streaming CD music files are regular files in each level's CD folder. The
+  convention is `LVL/<ZONE>/<LEVEL_PREFIX>.WAV`, for example
+  `LVL/TEST/TEST.WAV`; files are IMA-ADPCM and streamed with
+  `jo_audio_play_music()`.
+- `JO_CD_SECTOR_SIZE = 2352` builds a combined `game.bin` disc image for the
+  disc layout, with streaming music stored as a regular CD file rather than a
+  separate CD audio track.
 - The project `makefile` explicitly lists the application modules in `SRCS`
   and adds `src/` to the include path; add each new C implementation file
   there.
@@ -62,7 +64,14 @@ version is identical.
   collision map is only queried.
   The sky uses the VDP2 back-screen color. Map tiles draw at depth 300 and the
   player at depth 250; 3D scenery should use a depth greater than 300 to stay
-  behind the map.
+  behind the map. MODMAP positions anchor the model's origin in screen-space;
+  the model origin is placed at `LEVEL_MAP_DEPTH + 1` in view space, accounting
+  for `LEVEL_MODEL_CAMERA_DISTANCE`. The renderer applies a 0.5 scale on the
+  model-local Z axis after translating its origin, reducing off-center
+  perspective convergence without changing its anchor or X/Y size. For Blender
+  OBJ assets, put the front-bottom edge on the X axis (`Y = 0`, `Z = 0`) and
+  place the origin at the intended MODMAP anchor, commonly the center of that
+  edge.
 - `jo_fs_cd()` and the file-loading `sub_dir` arguments accept one directory
   component, not a slash-separated path. Navigate one directory at a time
   (`LVL`, then the selected zone), pass the leaf directory (`TEX` or `MAP`) to
@@ -106,8 +115,9 @@ version is identical.
   resets the level; START+L and START+R request the previous and next registered
   levels. The HUD reports whether the first pad is available, whether Up is
   pressed, and the raw active-low button mask Jo Engine currently reads.
-- The game starts CD track 2 on repeat after loading CD files, avoiding
-  loading assets from the drive while music is already playing.
+- The game streams the current level's `<LEVEL_PREFIX>.WAV` on repeat after
+  loading CD files. Missing files stop the previous stream. Jo Engine continues
+  the stream while level assets are loaded from the drive.
 
 ## Core loop and callbacks
 
