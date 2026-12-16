@@ -40,7 +40,6 @@ typedef struct enemy_definition
 
 bool enemy_load_assets(void);
 bool enemy_initialize_for_level(game_state *game);
-bool enemy_blocks_player_at_map_x(const game_state *game, int map_x);
 void enemy_update(game_state *game);
 void enemy_draw(const game_state *game);
 

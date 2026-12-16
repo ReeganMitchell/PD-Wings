@@ -88,10 +88,12 @@ static void game_update_simulation(void)
     while (g_simulation_accumulator >= refresh_rate &&
            steps < MAX_SIMULATION_STEPS_PER_FRAME)
     {
+        player_input_state player_input = input_get_player_input();
+
         jo_profile_begin(JO_PROFILE_USER(0));
         if (input_character_switch_requested())
         {
-            input_update_character_selection(&g_game);
+            player_select_next_character(&g_game.player);
         }
         if (input_level_previous_requested())
             game_switch_relative_level(true);
@@ -99,9 +101,10 @@ static void game_update_simulation(void)
             game_switch_relative_level(false);
         if (input_reset_requested())
             game_reset();
-        input_update_movement(&g_game);
-        input_update_actions(&g_game);
+        player_update_input(&g_game.player, player_input);
         player_update(&g_game);
+        player_update_action_state(
+            &g_game.player, player_input.attack_pressed);
         enemy_update(&g_game);
         player_update_animation(&g_game.player);
         jo_profile_end(JO_PROFILE_USER(0));

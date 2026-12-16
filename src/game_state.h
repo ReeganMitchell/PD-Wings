@@ -8,6 +8,8 @@
 #define GAME_PLAYER_WIDTH       (48)
 #define LEVEL_MAX_CHECKPOINTS   (16)
 #define LEVEL_MAX_ENEMIES       (16)
+#define PLAYER_MAX_HEALTH       (100)
+#define GAME_MAX_PROJECTILES    (3)
 
 typedef enum
 {
@@ -49,8 +51,22 @@ typedef enum
 {
     ENEMY_BEHAVIOR_IDLE,
     ENEMY_BEHAVIOR_CHASE,
-    ENEMY_BEHAVIOR_ATTACK
+    ENEMY_BEHAVIOR_ATTACK,
+    ENEMY_BEHAVIOR_HURT,
+    ENEMY_BEHAVIOR_DEAD
 } enemy_behavior_state;
+
+typedef enum
+{
+    PLAYER_ACTION_IDLE,
+    PLAYER_ACTION_RUN,
+    PLAYER_ACTION_JUMP,
+    PLAYER_ACTION_WALL,
+    PLAYER_ACTION_DOWN_MOVE,
+    PLAYER_ACTION_ATTACK,
+    PLAYER_ACTION_HURT,
+    PLAYER_ACTION_DEAD
+} player_action_state;
 
 typedef struct
 {
@@ -97,8 +113,15 @@ typedef struct
     int y;
     int active_animation_slot;
     int character_index;
+    player_action_state action;
+    unsigned short action_timer;
+    unsigned short invulnerability;
+    unsigned short health;
+    unsigned short max_health;
+    signed char aim_dx;
+    signed char aim_dy;
     bool down_move_active;
-    bool attack_animation_active;
+    bool attack_has_hit;
     bool facing_left;
     bool can_jump;
     bool wall_collision;
@@ -124,10 +147,24 @@ typedef struct
     int sprite_id;
     unsigned short health;
     unsigned short max_health;
+    unsigned short hurt_timer;
     bool facing_left;
     bool attack_animation_finished;
+    bool attack_has_hit;
+    bool death_animation_finished;
     bool alive;
 } enemy_state;
+
+typedef struct
+{
+    bool active;
+    int x;
+    int y;
+    int vx;
+    int vy;
+    unsigned short life;
+    unsigned short damage;
+} projectile_state;
 
 typedef struct
 {
@@ -135,6 +172,7 @@ typedef struct
     player_state player;
     unsigned short enemy_count;
     enemy_state enemies[LEVEL_MAX_ENEMIES];
+    projectile_state projectiles[GAME_MAX_PROJECTILES];
 } game_state;
 
 #endif

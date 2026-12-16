@@ -17,7 +17,9 @@ version is identical.
 - The project `makefile` has `JO_COMPILE_WITH_TGA_MODULE = 1`,
   `JO_COMPILE_WITH_AUDIO_MODULE = 1`, `JO_COMPILE_WITH_FS_MODULE = 1`,
   `JO_COMPILE_WITH_PROFILER_MODULE = 1`,
-  `JO_COMPILE_WITH_SPRITE_HASHTABLE = 1`, and
+  `JO_COMPILE_WITH_SPRITE_HASHTABLE = 1`, sets
+  `JO_GLOBAL_MEMORY_SIZE_FOR_MALLOC = 360448` (352 KiB) to fit the program
+  and engine work area below the Saturn stack, and
   `JO_COMPILE_WITH_3D_MODULE = 1`.
 - Press Y to toggle the performance overlay. It shows Jo Engine profiler
   timings plus FPS, late frames, dynamic memory usage, and fragmentation.
@@ -84,8 +86,8 @@ version is identical.
   REI additionally has roll and two shooting sheets; SAM has slide, a
   sword-stab sheet cropped to centered 48 x 48 frames, and an air-spin sheet.
   The selected character's decoded 16-bit animation frames occupy a fixed
-  270 KiB main-RAM cache; one 48 x 48 VDP1 sprite is replaced only when the
-  animation frame changes. X reloads the cache for the next character and
+  333 KiB main-RAM cache sized for REI's 74 frames; one 48 x 48 VDP1 sprite is
+  replaced only when the animation frame changes. X reloads the cache for the next character and
   pauses CD audio during file access. The frame data can be shared by multiple
   instances of the same character type in main RAM. VDP1 textures, however,
   must remain resident while the frame's draw commands use them: instances

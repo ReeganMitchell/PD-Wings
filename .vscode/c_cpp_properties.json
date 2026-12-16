@@ -21,7 +21,7 @@
                 "JO_COMPILE_WITH_PROFILER_SUPPORT",
                 "JO_COMPILE_WITH_PRINTF_SUPPORT",
                 "JO_COMPILE_WITH_SPRITE_HASHTABLE",
-                "JO_GLOBAL_MEMORY_SIZE_FOR_MALLOC=393216",
+                "JO_GLOBAL_MEMORY_SIZE_FOR_MALLOC=360448",
                 "JO_MAX_SPRITE=255",
                 "JO_MAX_FILE_IN_IMAGE_PACK=32",
                 "JO_MAP_MAX_LAYER=8",

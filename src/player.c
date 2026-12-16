@@ -1,6 +1,5 @@
 #include <jo/jo.h>
 
-#include "enemy.h"
 #include "game_state.h"
 #include "level.h"
 #include "player.h"
@@ -18,7 +17,7 @@
 #define PLAYER_STEP_UP_MAX          (8)
 #define PLAYER_STEP_DOWN_MAX        (8)
 #define JUMP_PER_PIXEL_TOLERANCE    (20)
-#define PLAYER_RAM_FRAME_CAPACITY   (60)
+#define PLAYER_RAM_FRAME_CAPACITY   (74)
 #define PLAYER_ANIMATION_FRAME_SIZE (GAME_PLAYER_WIDTH * GAME_PLAYER_WIDTH)
 #define PLAYER_DRAW_DEPTH           (250)
 #define PLAYER_MAX_Y                (150)
@@ -42,6 +41,18 @@ static const player_character_definition *current_character(
     const player_state *player)
 {
     return g_characters[player->character_index].definition;
+}
+
+static player_action_state get_locomotion_action(
+    const player_state *player)
+{
+    if (player->wall_collision && player->physics.is_in_air)
+        return PLAYER_ACTION_WALL;
+    if (player->physics.is_in_air)
+        return PLAYER_ACTION_JUMP;
+    if (jo_physics_is_standing(&player->physics))
+        return PLAYER_ACTION_IDLE;
+    return PLAYER_ACTION_RUN;
 }
 
 static player_character_runtime *current_character_runtime(
@@ -348,7 +359,8 @@ bool player_load_assets(player_state *player)
     player->animation_frame_skip = 0;
     g_uploaded_animation_slot = -1;
     player->down_move_active = false;
-    player->attack_animation_active = false;
+    player->action = PLAYER_ACTION_IDLE;
+    player->attack_has_hit = false;
     return true;
 }
 
@@ -367,7 +379,14 @@ void player_reset(player_state *player, level_state *level)
     player->animation_frame_skip = 0;
     player->animation_frame = 0;
     player->down_move_active = false;
-    player->attack_animation_active = false;
+    player->action = PLAYER_ACTION_IDLE;
+    player->action_timer = 0;
+    player->invulnerability = 0;
+    player->health = PLAYER_MAX_HEALTH;
+    player->max_health = PLAYER_MAX_HEALTH;
+    player->aim_dx = 1;
+    player->aim_dy = 0;
+    player->attack_has_hit = false;
     player->active_animation_slot = -1;
     jo_physics_init_for_sonic(&player->physics);
     player->physics.max_speed =
@@ -397,7 +416,6 @@ bool player_select_next_character(player_state *player)
                           previous_character->name);
         return false;
     }
-    player->attack_animation_active = false;
     player->active_animation_slot = -1;
     player->animation_frame = 0;
     player->animation_frame_skip = 0;
@@ -414,17 +432,97 @@ bool player_select_next_character(player_state *player)
         player->physics.speed = player->physics.max_speed;
     else if (player->physics.speed < -player->physics.max_speed)
         player->physics.speed = -player->physics.max_speed;
+    if (player->action == PLAYER_ACTION_ATTACK)
+        player->action = get_locomotion_action(player);
+    player->attack_has_hit = false;
     return true;
 }
 
-void player_set_down_move(player_state *player, bool active)
+void player_update_input(player_state *player, player_input_state input)
 {
-    player->down_move_active = active;
+    int aim_dx = (int)input.right_held - (int)input.left_held;
+    int aim_dy = (int)input.down_held - (int)input.up_held;
+    bool maintain_down_move_speed;
+
+    player->down_move_active =
+        input.down_held && (input.left_held || input.right_held);
+    if (!input.left_held && !input.right_held &&
+        !input.up_held && !input.down_held)
+        aim_dx = player->facing_left ? -1 : 1;
+    player->aim_dx = (signed char)aim_dx;
+    player->aim_dy = (signed char)aim_dy;
+
+    if (player->action == PLAYER_ACTION_HURT ||
+        player->action == PLAYER_ACTION_DEAD)
+        return;
+
+    if (input.left_held)
+        player->facing_left = true;
+    else if (input.right_held)
+        player->facing_left = false;
+    maintain_down_move_speed =
+        player->down_move_active &&
+        !player->physics.is_in_air &&
+        player->physics.speed != JO_FIXED_0;
+
+    if (!maintain_down_move_speed && input.left_held)
+    {
+        if (!player->physics.is_in_air &&
+            (jo_physics_is_going_on_the_right(&player->physics) ||
+             jo_physics_should_brake(&player->physics)))
+            jo_physics_decelerate_left(&player->physics);
+        else
+            jo_physics_accelerate_left(&player->physics);
+    }
+    else if (!maintain_down_move_speed && input.right_held)
+    {
+        if (!player->physics.is_in_air &&
+            (jo_physics_is_going_on_the_left(&player->physics) ||
+             jo_physics_should_brake(&player->physics)))
+            jo_physics_decelerate_right(&player->physics);
+        else
+            jo_physics_accelerate_right(&player->physics);
+    }
+    else if (!maintain_down_move_speed && !player->physics.is_in_air)
+        jo_physics_apply_friction(&player->physics);
+
+    if (player->can_jump && input.jump_pressed)
+    {
+        player->can_jump = false;
+        player->vertical_remainder = JO_FIXED_0;
+        jo_physics_jump(&player->physics);
+    }
+
 }
 
-void player_start_attack(player_state *player)
+void player_update_action_state(
+    player_state *player,
+    bool attack_requested)
 {
-    player->attack_animation_active = true;
+    if (player->action == PLAYER_ACTION_ATTACK ||
+        player->action == PLAYER_ACTION_HURT ||
+        player->action == PLAYER_ACTION_DEAD)
+        return;
+
+    if (player->down_move_active &&
+        !player->physics.is_in_air &&
+        player->physics.speed != JO_FIXED_0)
+    {
+        /* DOWN_MOVE: keep the current grounded move while it has momentum. */
+        player->action = PLAYER_ACTION_DOWN_MOVE;
+        return;
+    }
+
+    if (attack_requested)
+    {
+        /* ATTACK: begin a fresh one-shot attack. */
+        player->action = PLAYER_ACTION_ATTACK;
+        player->attack_has_hit = false;
+        return;
+    }
+
+    /* LOCOMOTION: derive the action from the current movement state. */
+    player->action = get_locomotion_action(player);
 }
 
 const char *player_get_character_name(const player_state *player)
@@ -476,12 +574,6 @@ void player_update(game_state *game)
             player->horizontal_remainder = JO_FIXED_0;
             break;
         }
-        if (enemy_blocks_player_at_map_x(game, next_map_x))
-        {
-            player->physics.speed = JO_FIXED_0;
-            player->horizontal_remainder = JO_FIXED_0;
-            break;
-        }
         game->level.map_x = next_map_x;
     }
 
@@ -519,40 +611,56 @@ void player_update_animation(player_state *player)
     player_character_runtime *runtime = current_character_runtime(player);
     const player_animation_definition *animation;
     player_animation_slot slot;
-    bool is_attack_animation = false;
+    bool is_one_shot_action = false;
     unsigned char frame_rate;
     unsigned short next_frame;
 
-    if (player->attack_animation_active)
+    switch (player->action)
     {
-        if (!player->physics.is_in_air &&
-            (player->character_index != 0 ||
-             player->physics.speed == JO_FIXED_0))
-            slot = character->grounded_attack;
-        else
-            slot = character->aerial_attack;
-        is_attack_animation = true;
+        case PLAYER_ACTION_IDLE:
+            slot = PLAYER_ANIMATION_IDLE;
+            break;
+        case PLAYER_ACTION_RUN:
+            slot = PLAYER_ANIMATION_RUN;
+            break;
+        case PLAYER_ACTION_JUMP:
+            slot = PLAYER_ANIMATION_JUMP;
+            break;
+        case PLAYER_ACTION_WALL:
+            slot = PLAYER_ANIMATION_WALL;
+            break;
+        case PLAYER_ACTION_DOWN_MOVE:
+            slot = character->down_move_animation;
+            break;
+        case PLAYER_ACTION_ATTACK:
+            if (!player->physics.is_in_air)
+                slot = character->grounded_attack;
+            else
+                slot = character->aerial_attack;
+            is_one_shot_action = true;
+            break;
+        case PLAYER_ACTION_HURT:
+            slot = PLAYER_ANIMATION_HURT;
+            is_one_shot_action = true;
+            break;
+        case PLAYER_ACTION_DEAD:
+            slot = PLAYER_ANIMATION_DEAD;
+            is_one_shot_action = true;
+            break;
+        default:
+            slot = get_locomotion_action(player) == PLAYER_ACTION_IDLE ?
+                PLAYER_ANIMATION_IDLE : PLAYER_ANIMATION_RUN;
+            break;
     }
-    else if (player->down_move_active && !player->physics.is_in_air &&
-             player->physics.speed != JO_FIXED_0)
-        slot = character->down_move_animation;
-    else if (player->wall_collision && player->physics.is_in_air)
-        slot = PLAYER_ANIMATION_WALL;
-    else if (player->physics.is_in_air)
-        slot = PLAYER_ANIMATION_JUMP;
-    else if (jo_physics_is_standing(&player->physics))
-        slot = PLAYER_ANIMATION_IDLE;
-    else
-        slot = PLAYER_ANIMATION_RUN;
 
     animation = find_animation_definition(character, slot);
     if (animation == JO_NULL)
     {
-        slot = jo_physics_is_standing(&player->physics) ?
+        player->action = get_locomotion_action(player);
+        slot = player->action == PLAYER_ACTION_IDLE ?
             PLAYER_ANIMATION_IDLE : PLAYER_ANIMATION_RUN;
         animation = find_animation_definition(character, slot);
-        is_attack_animation = false;
-        player->attack_animation_active = false;
+        is_one_shot_action = false;
     }
     if (animation == JO_NULL)
         return;
@@ -581,8 +689,9 @@ void player_update_animation(player_state *player)
             else
             {
                 next_frame = animation->frame_count - 1;
-                if (is_attack_animation)
-                    player->attack_animation_active = false;
+                if (is_one_shot_action &&
+                    player->action != PLAYER_ACTION_DEAD)
+                    player->action = get_locomotion_action(player);
             }
         }
         player->animation_frame = next_frame;

@@ -3,12 +3,11 @@
 #include "enemy.h"
 #include "enemies/enemy_tst.h"
 #include "level.h"
-#include "player.h"
 #include "utils.h"
 
 #define ENEMY_FRAME_WIDTH          (GAME_PLAYER_WIDTH)
 #define ENEMY_FRAME_HEIGHT         (GAME_PLAYER_WIDTH)
-#define ENEMY_FRAME_CAPACITY       (28)
+#define ENEMY_FRAME_CAPACITY       (40)
 #define ENEMY_STEP_UP_MAX          (8)
 #define ENEMY_STEP_DOWN_MAX        (8)
 #define ENEMY_WALL_PROBE_BOTTOM    (16)
@@ -330,57 +329,7 @@ static bool has_wall_at_x(
     return false;
 }
 
-static bool overlaps_player_at_x(
-    const game_state *game,
-    const enemy_state *enemy,
-    int candidate_x)
-{
-    int player_left;
-    int player_top;
-    int player_right;
-    int player_bottom;
-    int enemy_left = candidate_x + enemy->collision_left;
-    int enemy_top = enemy->y + enemy->collision_top;
-    int enemy_right = candidate_x + enemy->collision_right;
-    int enemy_bottom = enemy->y + enemy->collision_bottom;
-
-    player_get_world_bounds(
-        &game->player, &game->level,
-        &player_left, &player_top, &player_right, &player_bottom);
-    return enemy_left < player_right && enemy_right > player_left &&
-           enemy_top < player_bottom && enemy_bottom > player_top;
-}
-
-bool enemy_blocks_player_at_map_x(const game_state *game, int map_x)
-{
-    unsigned int i;
-    int player_left;
-    int player_top;
-    int player_right;
-    int player_bottom;
-    int map_delta = map_x - game->level.map_x;
-
-    player_get_world_bounds(
-        &game->player, &game->level,
-        &player_left, &player_top, &player_right, &player_bottom);
-    player_left += map_delta;
-    player_right += map_delta;
-
-    for (i = 0; i < game->enemy_count; ++i)
-    {
-        const enemy_state *enemy = &game->enemies[i];
-
-        if (enemy->alive &&
-            player_left < enemy->x + enemy->collision_right &&
-            player_right > enemy->x + enemy->collision_left &&
-            player_top < enemy->y + enemy->collision_bottom &&
-            player_bottom > enemy->y + enemy->collision_top)
-            return true;
-    }
-    return false;
-}
-
-static void move_horizontally(game_state *game, enemy_state *enemy)
+static void move_horizontally(enemy_state *enemy)
 {
     int horizontal_delta;
     int direction;
@@ -414,8 +363,7 @@ static void move_horizontally(game_state *game, enemy_state *enemy)
     {
         int next_x = enemy->x + direction;
 
-        if (has_wall_at_x(enemy, next_x, direction) ||
-            overlaps_player_at_x(game, enemy, next_x))
+        if (has_wall_at_x(enemy, next_x, direction))
         {
             enemy->physics.speed = JO_FIXED_0;
             enemy->horizontal_remainder = JO_FIXED_0;
@@ -535,7 +483,7 @@ void enemy_update(game_state *game)
         if (definition == JO_NULL || !enemy->alive)
             continue;
         definition->update_ai(definition, game, enemy);
-        move_horizontally(game, enemy);
+        move_horizontally(enemy);
         apply_vertical_movement(enemy);
         update_animation(enemy, definition);
     }

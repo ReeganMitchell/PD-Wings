@@ -30,9 +30,9 @@ All research is done. Here is the complete plan, ready to save to a file (e.g. `
 | Character definitions: `down_move_animation`, `grounded_attack`, `aerial_attack` already exist | `src/player_character.h`; `player_rei.c`, `player_sam.c` |
 | REI animations: IDLE 15f/6, RUN 8f/4, JUMP 6f/4, WALL 6f/4, ROLL 7f/3 (loops), SHOOT 10f/3 (one-shot), RSHOOT 8f/3 (one-shot) | `src/player_rei.c` |
 | SAM animations: IDLE 10f/6, RUN 8f/4, JUMP 6f/4, WALL 6f/4, SLIDE 8f/3 (loops), STAB 7f/3 (one-shot, 96px source frames, crop_x 24), SPIN 6f/3 (one-shot) | `src/player_sam.c` |
-| Enemy base runtime: VDP1 sprite-per-frame, `ENEMY_FRAME_CAPACITY` = **28** (TST uses all 28: 10 idle + 8 run + 10 punch) | `src/enemy.c` L10 |
-| Player frame cache: `PLAYER_RAM_FRAME_CAPACITY` = **60** (REI uses all 60: 15+8+6+6+7+10+8) | `src/player.c` L24 |
-| Game loop order: input → `player_update` → `enemy_update` → `player_update_animation`; sim at 60 Hz fixed steps | `src/game.c` `game_update_simulation()` |
+| Enemy base runtime: VDP1 sprite-per-frame, `ENEMY_FRAME_CAPACITY` = **40** (TST uses 38: 10 idle + 8 run + 10 punch + 10 death) | `src/enemy.c` |
+| Player frame cache: `PLAYER_RAM_FRAME_CAPACITY` = **74** (REI uses all 74: 15+8+6+6+7+10+8+4+10) | `src/player.c` |
+| Game loop order: input snapshot → player input → player physics → action state → enemies → player animation; sim at 60 Hz fixed steps | `src/game.c` `game_update_simulation()` |
 | Buttons: **C = jump, B = attack, X = character switch, START = reset, START+L/R = level switch**; `g_left_held/g_right_held/g_down_held`, press-edge flags for C/B | `src/input.c` |
 | TST AI: idle/chase/attack with detection 160, attack range 36, cooldown 45; `max_health` 3 | `src/enemies/enemy_tst.c` |
 | Checkpoint respawn already wired: `level_update_checkpoint` tracks `active_checkpoint`, sets `level->respawn_x/y`; `player_reset` uses them | `src/level.c` L188, `src/player.c` `player_reset()` L355 |
@@ -176,8 +176,10 @@ Add `PLAYER_ANIMATION_HURT` and `PLAYER_ANIMATION_DEAD` to the `player_animation
   - `{ PLAYER_ANIMATION_DEAD, "DEATH.BIN", 10, 48, 48, 48, 0, 3, false }`
 - **SAM** (`player_sam.c`): grounded = `MELEE_FRONT` (box `35, 10, 75, 40`, active frames `2..5`, damage 20), aerial = `MELEE_SPIN` (radius 30, active frames `1..4`, damage 20). Add the same two HURT/DEATH animation entries.
 - **Frame-capacity bumps (required, verified above):**
-  - `src/player.c`: `PLAYER_RAM_FRAME_CAPACITY` 60 → **80** (REI total becomes 15+8+6+6+7+10+8+4+10 = 74).
+  - `src/player.c`: `PLAYER_RAM_FRAME_CAPACITY` 60 → **74** (REI total becomes 15+8+6+6+7+10+8+4+10 = 74).
   - `src/enemy.c`: `ENEMY_FRAME_CAPACITY` 28 → **40** (TST becomes 10+8+10+10 = 38). VDP1 texture data rises to ~176 KiB across enemy frames; verify available VDP1 memory and bump further if allocation fails at runtime.
+  - Set `JO_GLOBAL_MEMORY_SIZE_FOR_MALLOC` to **360448** in `makefile` and IntelliSense settings to fit the program and engine work area while preserving Jo's high-work-RAM allocator zone.
+  - `compile.sh` must propagate `make` failures; remove any unconditional successful exit.
 
 ### Step 4 — `src/player.c`: state machine, damage, death
 
@@ -460,7 +462,8 @@ Keep `MAX_SIMULATION_STEPS_PER_FRAME = 4` behavior consistent.
 - Player frame cache size:
   - REI: 74 frames; minimum capacity 74
   - SAM: 10+8+6+6+8+7+6+4+10 = 65
-  - set capacity to at least 80
+  - set capacity to 74 (the exact REI maximum) to avoid unused static RAM
+  - keep the makefile and IntelliSense `JO_GLOBAL_MEMORY_SIZE_FOR_MALLOC` value aligned at 360448
 - Enemy frame cache size:
   - TST: 38 frames
   - set capacity to at least 40
