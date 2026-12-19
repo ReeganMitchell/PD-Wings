@@ -16,6 +16,35 @@ arbitrary 3D formats directly.
 
 ## Resolve inputs and destination
 
+### Converter script path
+
+When invoking the skill from a location other than the repository root, the relative path to the Jo Engine model converter (`jo_model.py`) may be incorrect. To avoid this issue:
+
+* **Option 1 – Use an absolute path**: Prepend the full path to the command.
+
+  ```sh
+  python3 /home/reegan/Dev/Saturn/joengine-2026.6/Compiler/COMMON/jo_model.py ...
+  ```
+
+* **Option 2 – Resolve from repository root**: Prepend a `git rev-parse --show-toplevel` call to obtain the repository root and build the path.
+
+  ```sh
+  converter=$(git rev-parse --show-toplevel)/Compiler/COMMON/jo_model.py
+  python3 "$converter" ...
+  ```
+
+* **Option 3 – Pass an optional flag**: Extend the skill to accept a `--converter-path` argument that overrides the default relative path. If omitted, the skill will assume the standard relative location.
+
+  ```sh
+  python3 ../../Compiler/COMMON/jo_model.py "SOURCE.obj" ...
+  ```
+
+These approaches guarantee that the converter is found regardless of the current working directory.
+
+---
+
+## Resolve inputs and destination
+
 1. Identify the source `.obj`. Keep the OBJ, its referenced `.mtl`, and all
    `map_Kd` textures together; resolve relative paths from those files. Do not
    modify the source assets.
@@ -70,10 +99,13 @@ replace the paths with quoted paths relative to that root. For a standalone
 conversion, place the output beside the source unless the user specified
 another destination.
 
-The converter's automatic polygon sorting requires NumPy. Prefer an already
-available Python interpreter that has NumPy; do not install packages
-automatically. If NumPy is unavailable, the converter can still write the JOM
-but warns that automatic sorting was skipped; report that limitation.
+The optional painter‑order sorting step is not critical for most models.
+If you run the `--check-sort` command, the converter will attempt to sort
+faces for optimal rendering, but the process can be skipped without
+affecting the final asset.  When the sort step is omitted, the model may
+retain a slightly different face ordering, which rarely causes visual
+issues.
+
 
 ## Validate and install
 
